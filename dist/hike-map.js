@@ -1,4 +1,11 @@
 import {rescueCost,rescue} from './hike-shelter.js';
+import {startGuardBattle} from './hike-encounters.js';
+import {buildingOffset} from './hike-building-layout.js';
+import {shipHabar,friendlyMetro} from './hike-habar-transfer.js';
+import {renderHikeInventory} from './hike-inventory.js';
+import {stalkerAction,renderStalkers} from './hike-stalkers.js';
+import {takeBuildingLoot,takeAllBuildingLoot,actualCargo} from './hike-building-search.js';
+import {slotCount} from './hike-preparation.js';
 import {prepareUniqueSites} from './hike-unique-sites.js';
 import {buildingInfo,migrateBuildings} from './hike-buildings.js';
 import {TEST_DEPARTURE_MINUTES,searchBuilding} from './hike-map-model.js';
@@ -25,6 +32,7 @@ let scale=1,offset={x:0,y:0},width=0,height=0,drag=null;
 let planned=[],walking=false;
 state=prepareUniqueSites(state);save();
 let popup=state.rest?{kind:'shelter'}:null,selectedHero=0,searching=false;
+state.hikeRunId??=crypto.randomUUID();save();
 state.spentFilters??=Math.max(0,(state.cargo??[]).filter(r=>r.item==='$filters').reduce((n,r)=>n+r.qty,0)-(state.filters??0));
 function returnFilterReserve(){
   if(!state.reserveFilters)return 0;
@@ -43,26 +51,28 @@ function showPreparation(fresh){
   mountPreparation(root,{source,previousDraft:draft,
     onRefresh:raw=>{try{const next=copySource(raw?.heroes?raw:JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null'));localStorage.removeItem('station-hike-preparation-draft-v1');showPreparation(next);}catch(e){root.append(Object.assign(document.createElement('p'),{textContent:e.message}));}},
     onAmmoChange:qty=>{source.ammo=qty;localStorage.setItem('station-hike-source-v1',JSON.stringify(source));showPreparation(source);},
-    onStart:loadout=>{state=logAction(prepareTravel(prepareFindings(reveal({...state,...loadout,spentFilters:0,repairedFilters:0,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,pending:[],rest:null,selectedShelter:null,shelterSearch:[],barricaded:false,ended:false,failed:false,prepared:true,preparing:false,weatherIndex:null,weatherCheckedMinute:null,journal:[]}))),'Вышли из Автозаводской. Начали поход.');state=initializeWeather(state);root.hidden=true;document.body.classList.remove('preparing');save();render();recenter();}
+    onStart:loadout=>{state=logAction(prepareTravel(prepareFindings(reveal({...state,...loadout,hikeRunId:crypto.randomUUID(),habarShipments:0,spentFilters:0,repairedFilters:0,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,pending:[],rest:null,selectedShelter:null,shelterSearch:[],barricaded:false,ended:false,failed:false,prepared:true,preparing:false,weatherIndex:null,weatherCheckedMinute:null,journal:[]}))),'Вышли из Автозаводской. Начали поход.');state=initializeWeather(state);root.hidden=true;document.body.classList.remove('preparing');save();render();recenter();}
   });
 }
 const nodes=new Map(),tiles=new Map();
 function element(tag,attrs){const e=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;}
 function renderFindings(){
-  const panel=$('map-dialog'),actions=$('hike-actions'),event=state.pending[0];panel.replaceChildren();panel.classList.remove('shelter-dialog');actions.replaceChildren();
+  const panel=$('map-dialog'),actions=$('hike-actions'),event=state.pending[0];panel.replaceChildren();panel.classList.remove('shelter-dialog','stalkers-dialog');actions.replaceChildren();
   const blocked=Boolean(event||popup||searching);
   $('map-overlay').hidden=!blocked;$('canvas').inert=blocked;$('reset').disabled=walking||searching||Boolean(event);
   function text(message,parent=panel){const p=document.createElement('p');p.textContent=message;parent.append(p);}
-  function button(label,handler,parent=panel){const b=document.createElement('button');b.textContent=label;b.disabled=walking||searching;b.onclick=handler;parent.append(b);}
+  function button(label,handler,parent=panel){const b=document.createElement('button');b.textContent=label;b.disabled=walking||searching;b.onclick=handler;parent.append(b);return b;}
   function open(kind){popup={kind};renderFindings();}
   button('Инвентарь',()=>open('inventory'),actions);
+  if(!event&&!state.rest&&!state.ended)button('Сталкеры',()=>open('stalkers'),actions);
   if(!event&&!state.ended&&state.strandedGroups?.some(g=>g.cell===key(state.q,state.r))){const cost=rescueCost(state);button('Спасти отряд · фильтры '+(cost??'путь не найден'),()=>{if(rescue(state)){popup=null;save();render();recenter();}},actions);}
   if(!event&&!state.ended){
     const minute=(420+state.elapsedMinutes)%1440;
     if(state.rest||state.shelters?.[key(state.q,state.r)]||isNight(state)||minute>=1080)button(state.rest?'Продолжить отдых':'Искать укрытие',()=>open('shelter'),actions);
     if(!isNight(state)){
       const building=state.buildings?.[key(state.q,state.r)];if(building)button(`${buildingInfo(building.id).name} · ${building.remaining}/${building.total}`,()=>open('building'),actions);
-      if(METRO.some(s=>distance(state,s)===0))button('Спуститься в метро',()=>{state=logAction(finishHike(state),'Спустились в метро. Поход завершён.');planned=[];showRoute();save();popup={kind:'ended'};render();},actions);
+      if(METRO.some(s=>distance(state,s)===0)){const exit=button('Спуститься в метро',()=>{state=logAction(finishHike(state),'Спустились в метро. Поход завершён.');planned=[];showRoute();save();popup={kind:'ended'};render();},actions);if(friendlyMetro(state))exit.classList.add('hike-end-button');}
+      if(friendlyMetro(state))button('Скинуть хабар · 20 мин',()=>{try{const main=JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null');if(!main?.inventory)throw Error('Основное сохранение не найдено.');const result=shipHabar(state,main);localStorage.setItem(MAIN_SAVE_KEY,JSON.stringify(result.main));state=logAction(result.state,`Передали на станцию хабар: ${result.count} шт.`);save();render();}catch(e){popup={kind:'result',text:e.message};renderFindings();}},actions);
     }
   }
   if(state.ended)button('Новый поход',()=>showPreparation(),actions);
@@ -83,21 +93,25 @@ function renderFindings(){
     if(event.type==='remains')button('Обыскать · поиск 10',()=>choose('search'));
     button(event.type==='shop'?'Оставить и вернуться позже':'Не трогать',()=>choose('leave'));
   }else if(popup){
-    if(popup.kind==='inventory'){
-      const h=state.heroes[selectedHero]??state.heroes[0];text('Инвентарь группы');text(`Фильтры: ${state.filters}. Занимают ${Math.ceil(state.filters/20)} яч. (20 на ячейку).`);
+    if(popup.kind==='stalkers')renderStalkers({state,panel,selectedHero,onSelect:i=>{selectedHero=i;renderFindings();},onAction:action=>{state=stalkerAction(state,(state.heroes[selectedHero]??state.heroes[0]).id,action);save();render();}});
+    else if(popup.kind==='inventory'){
+      const h=state.heroes[selectedHero]??state.heroes[0];text('Инвентарь похода');renderHikeInventory(panel,state);
       for(let i=0;i<state.heroes.length;i++)button(state.heroes[i].name,()=>{selectedHero=i;renderFindings();});
       text(`${h.name} · уровень ${h.level} · ${h.hp}/${effectiveMaxHp(h)} HP · Облучение ${h.radiation??0}${h.unconscious?' · без сознания':''}`);
       text([h.weapon?itemName({item:h.weapon,...h.weaponDetails}):null,h.rangedWeapon?itemName({item:h.rangedWeapon,...h.rangedWeaponDetails}):null,h.body?itemName({item:h.body,...h.bodyDetails}):null].filter(Boolean).join(' · '));
       text(`Бинты: ${h.bandages??0}, аптечки: ${h.medicKits??0}, врачебные наборы: ${h.doctorKits??0}. Гранаты: ${h.grenades??0}, Молотовы: ${h.molotovs??0}.`);
       text('Найдено: '+(state.rewards?.map(r=>r.name).join(', ')||'пока ничего'));
-      text('Припасы в сумке: '+((state.cargo??[]).filter(r=>!r.item.startsWith('$')).map(r=>`${itemName(r)} ×${r.qty}`).join(', ')||'нет'));
-      text(`Общие патроны: ${state.ammo??0}`);
       text('Применение припасов и смена снаряжения — Скоро.');
      }else if(popup.kind==='building'){
       const b=state.buildings?.[key(state.q,state.r)],info=buildingInfo(b.id);text(info.name);buildingImage(info);
       text('Осталось поисков: '+b.remaining+' из '+b.total);
       if(searching){text('Идёт поиск…');const progress=document.createElement('div');progress.className='building-search-progress';progress.innerHTML='<span></span>';panel.append(progress);}
-      else {if(state.failed)text('Группа погибла без фильтров.');else if(popup.searched)text('Ничего не нашли.');if(b.remaining>0&&!isNight(state)&&!state.ended)button(popup.searched?'Продолжать поиск · 40 минут':'Искать · 40 минут',async()=>{
+      else {if(state.failed)text('Группа погибла без фильтров.');
+       for(const check of b.lastSearch??[])text(`${check.name}: ${check.roll} + ${check.bonus} = ${check.total} · находок ${check.count}`);
+       text(`Сумка: ${slotCount(actualCargo(state))} / ${state.capacity??'—'} ячеек`);
+       if(b.ground?.some(r=>r.qty>0)){button('Взять всё',()=>{takeAllBuildingLoot(state);save();render();});for(const [index,row]of b.ground.entries())if(row.qty>0){const name=row.item==='$ammo'?'Патроны':itemName(row);button(`Взять ${name} ×${row.qty}`,()=>{takeBuildingLoot(state,index);save();render();});}text('Оставленное хранится здесь до конца похода.');}else if(popup.searched)text('Ничего не осталось для подбора.');
+       if(b.occupant){text('В здании Слизень-Студень. Дальнейший поиск невозможен до победы. Можно забрать оставленные вещи и уйти.');button('Вступить в бой со Слизнем',()=>{state.pending=[{type:'guard',cell:key(state.q,state.r),buildingCell:key(state.q,state.r),enemies:structuredClone(b.occupant.enemies)}];startGuardBattle(state);save();render();});}
+       else if(b.remaining>0&&!isNight(state)&&!state.ended)button(popup.searched?'Продолжать поиск · 40 минут':'Искать · 40 минут',async()=>{
         const next=searchBuilding(state);if(next===state)return;state=next;searching=true;save();render();await new Promise(r=>setTimeout(r,4000));searching=false;popup={kind:'building',searched:true};render();
       });else text(isNight(state)?'Ночью поиск недоступен.':'Все доступные места осмотрены.');}
     }
@@ -131,6 +145,9 @@ function render(){
   $('party').replaceChildren();
   for(const hero of state.heroes){
     const card=document.createElement('div'),title=document.createElement('div'),bar=document.createElement('div'),fill=document.createElement('div'),details=document.createElement('div');
+    const heroIndex=state.heroes.indexOf(hero),canSelect=!walking&&!searching&&!state.pending.length&&!state.rest&&!state.ended;
+    card.classList.toggle('selected-stalker',popup?.kind==='stalkers'&&selectedHero===heroIndex);card.setAttribute('role','button');card.tabIndex=canSelect?0:-1;card.setAttribute('aria-label','Статы и снаряжение: '+hero.name);card.setAttribute('aria-disabled',String(!canSelect));
+    const pick=()=>{if(!canSelect)return;selectedHero=heroIndex;popup={kind:'stalkers'};render();};card.onclick=pick;card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
     const protection=heroConfig({heroes:state.heroes},hero,'surface').hero.radiationProtection??0;
     title.textContent=`${hero.name} · ур. ${hero.level} · РАД ${protection} · Облучение ${hero.radiation??0}`;
     bar.className='hike-health';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label',`${hero.name}: здоровье, максимум с учётом облучения ${effectiveMaxHp(hero)}`);bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(effectiveMaxHp(hero)));bar.setAttribute('aria-valuenow',String(Math.max(0,hero.hp)));bar.title=`Здоровье ${Math.round(hero.hp)} / ${Math.round(effectiveMaxHp(hero))}, облучение ${hero.radiation??0}`;
@@ -146,7 +163,7 @@ function render(){
   $('supplies').textContent=`Фильтры: ${state.filters} · патроны: ${state.ammo??0} · скорость: ${state.speed} мин${state.reserveFilters?` · резерв: ${reserve??'путь не найден'} · доступно: ${reserve===null?'—':Math.max(0,state.filters-reserve)}`:''}${reserve!==null&&reserve>0&&state.filters<=reserve?' · Пора возвращаться!':''}`;
   const radiation=cellRadiation(state);
   const lowFilters=reserve!==null&&state.filters<10+reserve;
-  const irradiated=state.heroes.filter(h=>!h.dead&&h.hp>0&&!h.unconscious).filter(h=>{const config=heroConfig({heroes:state.heroes},h,'surface').hero;return Math.max(0,(config.halveRadiation?Math.floor(radiation/2):radiation)-(config.radiationProtection??0))>0;});
+  const irradiated=state.heroes.filter(h=>!h.dead&&h.hp>0&&!h.unconscious).filter(h=>{const config=heroConfig({heroes:state.heroes},h,'surface').hero;return Math.max(0,(config.halveRadiation?Math.ceil(radiation/(2*config.halveRadiation)):radiation)-(config.radiationProtection??0))>0;});
   $('map').classList.toggle('low-filters',lowFilters);$('map').classList.toggle('radiation-warning',irradiated.length>0);
   $('return-warning').hidden=!lowFilters;
   $('radiation-warning').hidden=!irradiated.length;$('radiation-warning').textContent=irradiated.length?`Радиация превышает защиту: ${irradiated.map(h=>h.name).join(', ')}`:'';
@@ -160,9 +177,9 @@ function render(){
     if(visible&&terrain.label){const p=center(c),label=element('text',{x:p.x,y:p.y+130,'text-anchor':'middle','font-size':90,fill:terrain.bridge?'#f5dca0':'#b6d1d9',stroke:'#17241e','stroke-width':18,'paint-order':'stroke'});label.textContent=terrain.bridge?'Мост':terrain.water?'Вода':'Берег';$('terrain-labels').append(label);}
     if(visible&&(state.cellRadiation?.[id]??3)>3){node.classList.add('hot-zone');const p=center(c),label=element('text',{x:p.x,y:p.y-280,'text-anchor':'middle','font-size':85,fill:'#e3ec91',stroke:'#17241e','stroke-width':20,'paint-order':'stroke'});label.textContent=`РАД ${cellRadiation({...state,q:c.q,r:c.r})}`;$('terrain-labels').append(label);}
   }
-  for(const [id,b] of Object.entries(state.buildings??{})){const [q,r]=id.split(',').map(Number),p=center({q,r}),info=buildingInfo(b.id);if(!info)continue;
-    const img=element('image',{href:'hike-building-icons/'+info.id+'.svg',x:p.x-180,y:p.y-220,width:360,height:360,'pointer-events':'none'});$('terrain-labels').append(img);
-    const label=element('text',{x:p.x,y:p.y+210,'text-anchor':'middle','font-size':72,fill:'#f0d194',stroke:'#17241e','stroke-width':16,'paint-order':'stroke'});label.textContent=info.name+' · '+b.remaining+'/'+b.total;$('terrain-labels').append(label);
+  for(const [id,b] of Object.entries(state.buildings??{})){const [q,r]=id.split(',').map(Number),p=center({q,r}),info=buildingInfo(b.id);if(!info)continue;const offset=buildingOffset({q,r},b.id);p.x+=offset.x;p.y+=offset.y;
+    const img=element('image',{href:'hike-building-icons/'+info.id+'.svg',x:p.x-180,y:p.y-220,width:360,height:360,'pointer-events':'none',class:'map-building-art'});$('terrain-labels').append(img);
+    const label=element('text',{x:p.x,y:p.y+175,'text-anchor':'middle','font-size':88,'font-weight':650,fill:'#fff1b8',stroke:'#102019','stroke-width':32,'paint-order':'stroke',class:'map-building-name'});label.textContent=info.name;$('terrain-labels').append(label);
   }
   for(const [id,shelter] of Object.entries(state.shelters??{})){const [q,r]=id.split(',').map(Number),p=center({q,r});if(!seen.has(id)&&!explored.has(id))continue;const img=element('image',{href:shelter.unique?'hike-building-icons/bunker42.svg':'hike-building-icons/shelter-camp.svg',x:p.x-130,y:p.y-130,width:260,height:230,'pointer-events':'none'});$('terrain-labels').append(img);const label=element('text',{x:p.x,y:p.y+170,'text-anchor':'middle','font-size':80,fill:'#e0dda9',stroke:'#17241e','stroke-width':15,'paint-order':'stroke'});label.textContent=shelter.name??'Укрытие';$('terrain-labels').append(label);}
   $('marker').setAttribute('transform',markerTransform(center(state)));renderFindings();
@@ -173,7 +190,7 @@ const originX=(ORIGIN.lon+180)/360*n*256,originY=(1-Math.asinh(Math.tan(lat))/Ma
 const metresPerPixel=Math.cos(lat)*2*Math.PI*6378137/(n*256)*MAP_UNITS_PER_METRE;
 function draw(){ $('world').setAttribute('transform',`translate(${width/2-offset.x*scale},${height/2-offset.y*scale}) scale(${scale})`);const left=(offset.x-width/2/scale)/metresPerPixel+originX,right=(offset.x+width/2/scale)/metresPerPixel+originX,top=(offset.y-height/2/scale)/metresPerPixel+originY,bottom=(offset.y+height/2/scale)/metresPerPixel+originY;const visible=new Set();for(let x=Math.floor(left/256);x<=Math.floor(right/256);x++)for(let y=Math.floor(top/256);y<=Math.floor(bottom/256);y++){const k=`${x},${y}`;visible.add(k);if(tiles.has(k))continue;const img=element('image',{x:(x*256-originX)*metresPerPixel,y:(y*256-originY)*metresPerPixel,width:256*metresPerPixel+.1,height:256*metresPerPixel+.1,href:`https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`});img.addEventListener('error',()=>{$('tile-error').hidden=false;});tiles.set(k,img);$('tiles').append(img);}for(const[k,img]of tiles)if(!visible.has(k)){img.remove();tiles.delete(k);}}
 function recenter(){offset=center(state);draw();}
-function save(){try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
+function save(){if(state.ended)for(const b of Object.values(state.buildings??{})){delete b.ground;delete b.lastSearch;}try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
 const markerTransform=p=>`translate(${p.x+245},${p.y+90}) scale(.6)`;
 function showRoute(){
   $('route').replaceChildren();
@@ -216,6 +233,8 @@ $('center').onclick=recenter;$('reset').onclick=()=>{if(walking||state.pending.l
 new ResizeObserver(()=>{width=$('map').clientWidth;height=$('map').clientHeight;scale=width/(7*Math.sqrt(3)*415+80);draw();}).observe($('map'));
 render();offset=center(state);
 if(!state.prepared||state.preparing)showPreparation();
+
+
 
 
 

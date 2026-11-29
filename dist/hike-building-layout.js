@@ -1,0 +1,1 @@
+export function buildingOffset(cell,id){let hash=2166136261;for(const char of `${cell.q},${cell.r}:${id}`)hash=Math.imul(hash^char.charCodeAt(0),16777619)>>>0;return {x:hash%161-80,y:(hash>>>8)%111-55};}

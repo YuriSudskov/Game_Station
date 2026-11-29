@@ -22,6 +22,7 @@ export function currentStationQuest(state,{keeperQuestView,shekelQuestView,count
  if(state.npcMeetings?.molchun&&!state.molchunStashesDone)quests.push({title:'Укрепление схронов',action:'molchunQuest',ready:countItem(state,'metalParts')>=10});
  if(!state.hansaShop&&(state.hansaQuestAccepted||hansaQuestAvailable(state)))quests.push({title:'Договориться о поставках с Ганзой',action:state.hansaQuestAccepted?'hansaExpedition':'hansaQuest'});
  if(state.completedLocations.technoparkRoof&&!state.completedLocations.kolomenskaya)quests.push({title:'Очистка Коломенской · Дима Лось',action:'kolom'});
+ if(state.molchunCafe&&state.molchunCafe.stage!=='done'&&now>=state.molchunCafe.readyAt)quests.push({title:'Молчун предлагает выпить',action:'molchunCafe'});
  if(state.bobrovMet)quests.push({title:'Бункер Серова',action:'bobrov'});
  const next=quests.find(x=>x.ready)??quests[0];
  return next?{...next,color:next.ready?'yellow':'green'}:{color:'green',title:'Нет текущих заданий',action:'toothQuest'};

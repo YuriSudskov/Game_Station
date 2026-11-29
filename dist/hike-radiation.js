@@ -5,7 +5,7 @@ export function applyTimedRadiation(state,minutes,random=Math.random){
   const heroes=structuredClone(state.heroes),active=heroes.filter(h=>!h.dead&&h.hp>0&&!h.unconscious);
   const reduction=scientistRadiationReduction(active,random),level=cellRadiation(state),results=[];
   for(const hero of active){const config=heroConfig({heroes},hero,'surface').hero;
-    const received=Math.floor(Math.max(0,(config.halveRadiation?Math.floor(level/2):level)-(config.radiationProtection??0)-reduction)*minutes/40);
+    const received=Math.floor(Math.max(0,(config.halveRadiation?Math.ceil(level/(2*config.halveRadiation)):level)-(config.radiationProtection??0)-reduction)*minutes/40);
     hero.radiation=(hero.radiation??0)+received;hero.hp=Math.min(hero.hp,effectiveMaxHp(hero));
     results.push({heroId:hero.id,name:hero.name,received,total:hero.radiation,maxHp:effectiveMaxHp(hero)});
   }

@@ -9,6 +9,8 @@ import {cleanSafeCells,isSafeCell} from './hike-safe-cells.js';
 import {rollBuilding} from './hike-buildings.js';
 import {GUARD_CHANCE} from './hike-encounters.js';
 import {BUNKER42_CELL} from './hike-unique-sites.js';
+import {rollBuildingSearch} from './hike-building-search.js';
+import {HIKE_MONSTERS,monsterEvent} from './hike-monsters.js';
 export const TEST_DEPARTURE_MINUTES = 480; // 15:00 relative to the standard 07:00 clock origin
 export const RADIUS = 25;
 export const HEX_RADIUS = 415; // drawing units; keep the visible hex size unchanged
@@ -35,7 +37,7 @@ export const METRO = [
   {name:'Технопарк',lat:55.693624,lon:37.664439},
   {name:'Коломенская',lat:55.678483,lon:37.663924},
   ...ADDITIONAL_METRO.map(station=>({...station,grey:true})),
-].map(station=>({...station,faction:stationFaction(station),...geographicCell(station.lat,station.lon)})).filter(station=>distance(station)<=RADIUS);
+].map(station=>({...station,grey:stationFaction(station)==='ssm'?false:station.grey,faction:stationFaction(station),...geographicCell(station.lat,station.lon)})).filter(station=>distance(station)<=RADIUS);
 export const START_AREA=cells.filter(c=>distance(c)<=2).map(c=>key(c.q,c.r));
 export function initialState(){return {q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,speed:20,speedVersion:2,filters:100,heroes:structuredClone(TEST_HEROES),checked:[...START_AREA],shops:[],pending:[],ended:false,explored:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])],seen:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])]};}
 export function prepareTravel(state){return {...state,elapsedMinutes:state.elapsedMinutes??state.steps*20,speed:state.speedVersion===2?(state.speed??20):(state.speed===10?20:state.speed??20),speedVersion:2,filters:state.filters??100,heroes:state.heroes??structuredClone(TEST_HEROES),explored:[...new Set([...state.explored,...START_AREA])],checked:[...new Set([...(state.checked??state.explored),...START_AREA])],shops:(state.shops??[]).filter(id=>!START_AREA.includes(id)),pending:(state.pending??[]).filter(e=>!START_AREA.includes(e.cell))};}
@@ -50,10 +52,10 @@ export function checkFindings(state,random=Math.random){
   if(isSafeCell(state))return cleanSafeCells(state);
   if(isNight(state))return state;
   state=prepareFindings(state);const id=key(state.q,state.r);
-  if(state.checked.includes(id))return {...state,pending:random()<GUARD_CHANCE?[{type:'guard',cell:id}]:[]};
+  if(state.checked.includes(id)){const roll=random();return {...state,pending:roll<GUARD_CHANCE?[{type:'guard',cell:id}]:roll<GUARD_CHANCE+.05?[monsterEvent(id,random)]:[]};}
   const remains=random()<.1,building=id===BUNKER42_CELL?null:rollBuilding(random);
-  const guard=random()<GUARD_CHANCE;
-  return {...state,checked:[...state.checked,id],buildings:{...state.buildings,...(building?{[id]:building}:{})},pending:[...(guard?[{type:'guard',cell:id}]:[]),...(remains?[{type:'remains',cell:id}]:[]),...(building?[{type:'building',cell:id}]:[])]};
+  const encounterRoll=random(),guard=encounterRoll<GUARD_CHANCE,monster=encounterRoll>=GUARD_CHANCE&&encounterRoll<GUARD_CHANCE+.05;
+  return {...state,checked:[...state.checked,id],buildings:{...state.buildings,...(building?{[id]:building}:{})},pending:[...(guard?[{type:'guard',cell:id}]:monster?[monsterEvent(id,random)]:[]),...(remains?[{type:'remains',cell:id}]:[]),...(building?[{type:'building',cell:id}]:[])]};
 }
 export function resolveFinding(state,choice,random=Math.random){
   const event=state.pending?.[0];if(!event||isNight(state))return state;
@@ -66,15 +68,18 @@ export function resolveFinding(state,choice,random=Math.random){
   return {...state,pending:state.pending.slice(1)};
 }
 export function finishHike(state){if(state.ended||isNight(state)||state.pending?.length||!METRO.some(s=>distance(state,s)===0))return state;return {...state,ended:true};}
-export function searchBuilding(state){
+export function searchBuilding(state,random=Math.random){
  const id=key(state.q,state.r),building=state.buildings?.[id];
  if(state.ended||state.pending?.length||isNight(state)||!building||building.remaining<=0)return state;
+ if(building.occupant)return state;
+ if(random()<.05)return {...state,buildings:{...state.buildings,[id]:{...building,occupant:{enemies:[structuredClone(HIKE_MONSTERS.slime)]}}}};
  state=applyTimedRadiation(state,40);
+ state=rollBuildingSearch(state,random);
  const before=state.elapsedMinutes,elapsedMinutes=before+40;
  let filters=state.filters,heroes=structuredClone(state.heroes);
  for(let tick=Math.floor(before/20);tick<Math.floor(elapsedMinutes/20);tick++)for(const h of heroes){if(h.dead||h.hp<=0||h.unconscious)continue;if(filters>0)filters--;else h.unconscious=true;}
  const failed=heroes.every(h=>h.dead||h.hp<=0||h.unconscious);
- return logAction(advanceWeather({...state,filters,heroes,elapsedMinutes,spentFilters:(state.spentFilters??0)+(state.filters-filters),failed,ended:failed,deathCell:failed?id:state.deathCell,buildings:{...state.buildings,[id]:{...building,remaining:building.remaining-1}}},elapsedMinutes),'Обыскали здание. Ничего не нашли.');
+ return logAction(advanceWeather({...state,filters,heroes,elapsedMinutes,spentFilters:(state.spentFilters??0)+(state.filters-filters),failed,ended:failed,deathCell:failed?id:state.deathCell,buildings:{...state.buildings,[id]:{...state.buildings[id],remaining:building.remaining-1}}},elapsedMinutes),'Обыскали здание. Результаты поиска доступны для выбора.');
 }
 export function startHike(state){if(!state.ended)return state;return reveal({...state,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,filters:100,heroes:structuredClone(TEST_HEROES),ended:false,failed:false,pending:[]});}
 export function reveal(state){

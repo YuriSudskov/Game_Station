@@ -1,4 +1,5 @@
 export const FACTIONS={
+  ssm:{name:'ССМ',stations:[],marker:'#58df82'},
   hansa:{name:'Ганза',stations:['Серпуховская'],ringLine:true,marker:'#a77952'},
   spades:{name:'Пики',stations:['Ленинский проспект','Крымская']},
   crosses:{name:'Сектанты Кресты',stations:['Дубровка']},
@@ -11,5 +12,6 @@ export const FACTIONS={
 const normalize=s=>s.toLocaleLowerCase('ru').replaceAll('ё','е');
 export function stationFaction(station){
   if(station.lineColor==='brown')return 'hansa';
+  if(normalize(station.name)==='павелецкая')return 'ssm';
   return Object.entries(FACTIONS).find(([,f])=>f.stations.some(name=>normalize(name)===normalize(station.name)))?.[0]??null;
 }

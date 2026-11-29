@@ -1,3 +1,4 @@
+import {GORBULYA} from './data.js';
 import {severelyWounded,syncWoundChecks} from './severe-wound.js';
 import {grenadeRefund,recordGrenade,GRENADE_FIELDS} from './demolition.js';
 import {runPaolo} from './paolo-route.js';
@@ -36,7 +37,11 @@ export const RESEARCH_PROJECTS={
  kevlarHeavy:{"name":"Тяжёлая кевларовая броня","type":"Технологическое","difficulty":240,"requires":"kevlarMedium","reward":{"production":"armor","level":14,"name":"Тяжёлая кевларовая броня","soon":false},"text":"Многослойный кевлар и стальной каркас образуют тяжёлый защитный комплект для самых опасных переходов. Открыт рецепт тяжёлой кевларовой брони: Броня, уровень 14."},
  kevlarCoating:{"name":"Кевларовое покрытие","type":"Технологическое","difficulty":240,"requires":"kevlarHeavy","reward":{"production":"science","level":14,"name":"Кевларовое покрытие","soon":false,"postfix":"с кевларом","physicalArmor":21,"replaces":"Укрепление брони · Наука 7"},"text":"Внешний кевларовый слой распределяет удар и удерживает осколки. Открыта технология «Кевларовое покрытие»: Наука, рецепт 14 уровня. Заменяет укрепление брони: постфикс «с кевларом», +21 физической защиты. Открыт рецепт покрытия: успех 60%, +21 физической защиты, +25% к цене брони. Заменяет штопанное или укреплённое улучшение."}
 };
-export function researchProjectAvailable(state,id){const p=RESEARCH_PROJECTS[id],c=state.researchCenter??{};if(!p||c.completed?.[id]||c.jobs?.some(j=>j?.id===id))return false;if(p.minProduction&&(state.productions?.[p.minProduction.id]?.level??1)<p.minProduction.level)return false;if(p.requiresPerk&&!getHeroes(state).some(h=>h.perk===p.requiresPerk||h.levelPerks?.some(choice=>choice.perk===p.requiresPerk)))return false;if(p.sampleAny&&!state.inventory?.some(row=>p.sampleAny.includes(row.item)&&row.qty>0))return false;if(p.sample&&!state.inventory?.some(row=>row.item===p.sample&&row.qty>0))return false;if(p.requires&&!c.completed?.[p.requires])return false;if(['radiation','accelerator'].includes(id))return Boolean(c.completed?.pukGrass);return true;}
+Object.assign(RESEARCH_PROJECTS,{
+ classicalEducation:{name:'Классическое обучение',difficulty:800,minTraining:1,sample:'intactBook',reward:{production:'science',level:14,name:'Ценные выкладки',soon:false},text:'Мы систематизировали знания из уцелевших книг. Открыт рецепт Науки 14-го уровня: две книги превращаются в ценные выкладки для обучения героев.'},
+ advancedEducation:{name:'Продвинутое обучение',difficulty:1400,minTraining:2,sample:'scientificBook',requires:'classicalEducation',reward:{production:'science',level:17,name:'Ценный трактат',soon:false},text:'Научные знания собраны в последовательный курс. Открыт рецепт Науки 17-го уровня: две научные книги превращаются в ценный трактат для обучения героев.'}
+});
+export function researchProjectAvailable(state,id){const p=RESEARCH_PROJECTS[id],c=state.researchCenter??{};if(!p||c.completed?.[id]||c.jobs?.some(j=>j?.id===id))return false;if(p.minTraining&&(c.upgrades?.training??0)<p.minTraining)return false;if(p.minProduction&&(state.productions?.[p.minProduction.id]?.level??1)<p.minProduction.level)return false;if(p.requiresPerk&&!getHeroes(state).some(h=>h.perk===p.requiresPerk||h.levelPerks?.some(choice=>choice.perk===p.requiresPerk)))return false;if(p.sampleAny&&!state.inventory?.some(row=>p.sampleAny.includes(row.item)&&row.qty>0))return false;if(p.sample&&!state.inventory?.some(row=>row.item===p.sample&&row.qty>0))return false;if(p.requires&&!c.completed?.[p.requires])return false;if(['radiation','accelerator'].includes(id))return Boolean(c.completed?.pukGrass);return true;}
 export function researchLeader(state){return getHeroes(state).find(hero=>hero.id===state.researchCenter?.leaderId);}
 export function researchPower(state){
  const center=state.researchCenter??{},leader=researchLeader(state);
@@ -401,12 +406,9 @@ export function prepareMerchantOffers(state,id,random=Math.random){
  const buyBudget=merchantBuyBudget(state,id);
  const buyCount=id==='molchun'?5:id==='duren'?3:merchantOfferCount(level);
  const pikiStockSignature=id==='pikiSix'?JSON.stringify(state.inventory):null;
- if(v.offers!==null){
-  const oldBuyerRules=v.buyBudget!==buyBudget||v.buyCount!==buyCount||id==='pikiSix'&&v.pikiStockSignature!==pikiStockSignature;
-  const stockStillAvailable=v.offers.every(offer=>state.inventory.some(row=>row.uid===offer.inventoryUid&&row.item===offer.item&&row.qty>=offer.qty));
-  if(v.role!=='buyer'||(!oldBuyerRules&&stockStillAvailable))return false;
-  v.offers=null;
- }
+ if(v.role==='buyer'&&v.offers?.some(offer=>!(ITEMS[offer.item]?.value>0)))v.offers=null;
+ // Offers stay fixed for the entire visit, including while the player negotiates.
+ if(v.offers!==null)return false;
  if(v.role==='seller'){
   v.offers=merchantSellerOffers(state,id,random);
   const popularity=shekelPopularity(state);
@@ -416,7 +418,7 @@ export function prepareMerchantOffers(state,id,random=Math.random){
  }
  else{
   v.buyBudget=buyBudget;v.buyCount=buyCount;
-  const affordable=state.inventory.filter(row=>Number.isInteger(ITEMS[row.item]?.value)&&row.qty>0&&tradeQuote(row,1,0,'buyer',id,state).price<=v.buyBudget);
+  const affordable=state.inventory.filter(row=>Number.isInteger(ITEMS[row.item]?.value)&&ITEMS[row.item].value>0&&row.qty>0&&tradeQuote(row,1,0,'buyer',id,state).price<=v.buyBudget);
   let rows=affordable.filter(row=>id==='pikiSix'&&npc.profile==='medicine'?(row.item==='antiseptic'||['medicine','food','stimulant'].includes(ITEMS[row.item].type)):(!settings.buyTypes||settings.buyTypes.includes(ITEMS[row.item].type)));
   if(id==='pikiSix'){
    v.pikiStockSignature=pikiStockSignature;v.fallbackBuying=rows.length===0;
@@ -523,6 +525,7 @@ function preserveExistingEquipment(state){
  visit(state);state.equipmentCategoriesVersion=1;
 }
 export function normalizeGame(state){const s=clone(state);
+ if(s.molchunStashesDone&&!s.molchunCafe)s.molchunCafe={stage:"waiting",readyAt:Date.now()+300000+Math.floor(Math.random()*300001)};
  if(!s.beetleSpecimensVersion){
   const convert=row=>{if(row?.item==='kolomenskayaBeetles')row.item='kolomenskayaBeetleCorpse';};
   for(const row of s.inventory??[])convert(row);
@@ -635,7 +638,9 @@ export function itemValue(row){
  const baseValue=ITEMS[row.item].value*QUALITY_VALUE_PERCENT[itemQuality(row)]/100;
  const flatBonus=upgrades.reduce((sum,u)=>sum+(RECIPES[u.recipe]?.valueIncreasePercent!=null||RECIPES[u.recipe]?.raisesQuality?0:(u.valueBonus??upgradeValueBonus(RECIPES[u.recipe]))),0);
  const valueIncrease=upgrades.reduce((sum,u)=>sum+(RECIPES[u.recipe]?.valueIncreasePercent??0),0);
- return Math.round(baseValue*(100+valueIncrease)/100+flatBonus);
+ const full=(ITEMS[row.item].baseCharges??10)+itemQuality(row)*(itemQuality(row)+3)/2;
+ const chargeRatio=ITEMS[row.item].type==='stimulant'&&row.charges!=null?Math.max(0,Math.min(1,row.charges/(row.fullCharges??(row.stimulantBonusApplied?Math.floor(full*1.5):full)))):1;
+ return Math.round((baseValue*(100+valueIncrease)/100+flatBonus)*chargeRatio);
 }
 export function itemArmor(row){return (ITEMS[row.item].armor??0)+7*itemQuality(row)+(row.upgrades??[]).reduce((n,u)=>n+(u.armorBonus??0),0);}
 export function itemThorns(row){
@@ -857,9 +862,10 @@ export function jobRadiation(job){
  if(job?.kind==='series')return (job.reports??[]).reduce((total,run)=>total+(run.result?.radiation??0),0);
  return job?.result?.radiation??0;
 }
+export function teaReplayAvailable(state,id){const key={roofRoute:'technoparkRoof',hansaRoute:'hansaExpedition'}[id]??id;return state.playerRole==='tea'&&Boolean(state.completedLocations?.[key])&&!state.teaRepeats?.[id]&&(state.heroes??[]).some(h=>h.isTea&&!h.dead&&hasLevelPerk(h,'tea-repeat'));}
 export function interactiveMissionReady(id='zilRoute'){const mission=INTERACTIVE_MISSIONS[id];return Boolean(mission?.entry&&mission.nodes[mission.entry]&&mission.nodes[mission.entry].playable!==false);}
 export const heroReviveCost=(hero,state)=>200*hero.level*(doctorRehabilitation(state,hero)?0.5:1);
-export const isCombatJob=kind=>kind==='mission'||kind==='patrol'||kind==='technopark'||kind==='caravan'||kind==='surface'||kind==='zilTunnels'||kind==='surfaceShops'||kind==='pukGrassSearch'||kind==='kolomTunnels';
+export const isCombatJob=kind=>kind==='mission'||kind==='patrol'||kind==='technopark'||kind==='caravan'||kind==='surface'||kind==='zilTunnels'||kind==='surfaceShops'||kind==='pukGrassSearch'||kind==='kolomTunnels'||kind==='southKolomenskaya';
 const specialEffect=(hero,key)=>(ITEMS[hero.special]?.effect?.[key]??0)+(ITEMS[hero.pet]?.effect?.[key]??0);
 export function heroAttributes(hero){const p=PROFESSIONS[hero.profession??'saboteur'];return Object.fromEntries(['strength','agility','intelligence','perception'].map(key=>[key,Math.max(0,Math.min((hero.doctorOperationAttributes?.[key]??0)>0?11:10,p[key]+(key==='agility'?(activeStimulantEffects(hero).agility??0):0)+(key==='intelligence'&&hasScientistPerk(hero,'smart')?1:0)+(key==='perception'?specialEffect(hero,'perception'):0)+(hero.rebirthAttributes?.[key]??0)+(hero.doctorOperationAttributes?.[key]??0)-(key==='strength'&&hero.resuscitated?1:0)+(hero.nationalityBonuses?.attributes?.[key]??0)+Number(hero.hobby?.option===key)+(hero.levelPerks??[]).filter(({perk})=>LEVEL_PERKS[perk]?.attributeBonus===key).length)-(hero.temporaryAttributeLoss?.[key]??0)-(['strength','agility'].includes(key)?Math.max(0,(hero.poisonDoses??0)-(hero.poisonAttributeRecovery?.[key]??0)):0)+(key==='strength'?(hero.medicStrength??0):0))]));}
 export function adventureCooldownRemaining(hero,now=Date.now()){
@@ -983,11 +989,11 @@ c.hero.thermalArmor+=(h.nationalityBonuses?.thermalArmor??0)+(h.hobby?.option===
  c.hero.radiationProtection+=hasScientistPerk(h,'geiger')?(h.level>=6?2:1):0;
  c.hero.heavyAmmo=h.heavyAmmo??0;c.hero.weapons={main:spec(h.weapon,h.weaponDetails,h.weaponFamiliarity??0),ranged:spec(h.rangedWeapon,h.rangedWeaponDetails,h.rangedWeaponFamiliarity??0)};if(heroHasDualWield(h)&&c.hero.weapons.ranged?.type==='melee'){c.hero.dualWield=true;c.hero.dualWieldAccuracyPenalty=10;c.hero.weapons.ranged.noStrength=true;}c.hero.weaponType=weapon?.combat??'melee';c.hero.weaponMin=weapon?.min??10;c.hero.weaponMax=weapon?.max??30;c.hero.weaponBonus=(h.weaponDetails?.upgrades??[]).reduce((sum,u)=>sum+(u.bonus??0),0);if(h.wounds>0){c.hero.accuracy-=10; // Separate percentile penalty is not stacked until rules are clarified.
  c.hero.checkPenalty=2;c.hero.initiative-=2;
- }if(location){const n=h.nationalityBonuses??{},checks=(location==='surface'||location==='surfaceShops'||location==='pukGrassSearch')?n.surfaceChecks??0:n.undergroundChecks??0;c.hero.perceptionCheckBonus=(c.hero.perceptionCheckBonus??0)+checks;c.hero.stealthCheckBonus=(c.hero.stealthCheckBonus??0)+checks;}
+ }if(location){const n=h.nationalityBonuses??{},checks=(location==='surface'||location==='surfaceShops'||location==='pukGrassSearch'||location==='southKolomenskaya')?n.surfaceChecks??0:n.undergroundChecks??0;c.hero.perceptionCheckBonus=(c.hero.perceptionCheckBonus??0)+checks;c.hero.stealthCheckBonus=(c.hero.stealthCheckBonus??0)+checks;}
  c.hero.armor=Math.max(0,c.hero.armor+specialEffect(h,'armor')+effect.armor);
  c.hero.thermalArmor+=specialEffect(h,'thermal')+effect.thermal;
  c.hero.radiationProtection+=specialEffect(h,'rad')+effect.rad;
- c.hero.halveRadiation=effect.halveRadiation>0;
+ c.hero.halveRadiation=effect.halveRadiation;
  c.hero.evasion+=(ITEMS[h.body]?.evasionBonus??0)+specialEffect(h,'evasion');
  c.hero.ricochet=(c.hero.ricochet??0)+specialEffect(h,'ricochet');
  c.hero.meleeDamageBonus+=specialEffect(h,'melee');
@@ -1011,17 +1017,15 @@ c.hero.thermalArmor+=(h.nationalityBonuses?.thermalArmor??0)+(h.hobby?.option===
  c.hero.hp=h.hp;c.hero.currentHp=h.hp;c.hero.maxHp=effectiveMaxHp(h);c.hero.severelyWounded=severelyWounded(hero,h.hp,effectiveMaxHp(h));syncWoundChecks(c.hero);
  return applyProfessionRuntime(c,h,ITEMS);
 }
+export function stimulantCharges(row){return row.charges??(ITEMS[row.item].baseCharges??10)+itemQuality(row)*(itemQuality(row)+3)/2;}
 export function stimulantEffects(item,quality=0,hero={}){
- const rank=itemQuality({quality});
- const scale=hero.nationalityBonuses?.stimulantPercent?1.5:1;
- if(item==='grassGum')return {agility:1*scale,detect:1*scale,speed:25*scale};
- if(item==='znka')return {rad:3,decontamination:1};
- if(item==='hansaAntirad')return {halveRadiation:1};
- if(item==='strongPainkiller')return {armor:15,thermal:7,accuracy:-5};
- if(item==='piercerKebab')return {hp:0,hpPercent:0,accuracy:0,strength:1,evasion:5*scale,armor:10*scale};
- return item==='cardioStimulator'
-  ? {hp:0,hpPercent:(15+2*rank)*scale,accuracy:0}
-  : {hp:(40+5*rank)*scale,hpPercent:0,accuracy:5*scale};
+ const q=itemQuality({quality}),factor=1+q*.2,national=hero.nationalityBonuses?.stimulantPercent?1.5:1,scale=factor*national;
+ if(item==='grassGum')return {agility:scale,detect:scale,speed:25*scale};
+ if(item==='znka')return {rad:3*scale,decontamination:scale};
+ if(item==='hansaAntirad')return {halveRadiation:scale};
+ if(item==='strongPainkiller')return {armor:15*scale,thermal:7*scale,accuracy:-5};
+ if(item==='piercerKebab')return {hp:0,hpPercent:0,accuracy:0,strength:scale,evasion:5*scale,armor:10*scale};
+ return item==='cardioStimulator'?{hp:0,hpPercent:15*scale,accuracy:0}:{hp:40*scale,hpPercent:0,accuracy:5*scale};
 }
 export function heroMaximumHp(h){const strength=heroAttributes(h).strength;const base=Math.max(1,((120+30*strength+(h.nationalityBonuses?.hp??0))+(h.level-1)*(10+10*strength/3+(h.nationalityBonuses?.hpPerLevel??0)))*(1+rebirthStars(h)*.1) +specialEffect(h,'hp')*h.level+levelPerkHpBonus(h)+(h.medicNutrition??0)+(PERKS[h.startPerk??h.perk]?.maxHpBonus??0)-(h.permanentHpLoss??0));const effect=activeStimulantEffects(h);return Math.max(1,((base+effect.hp)*(h.hobby?.option==='endurance'?1.1:1)+strengthHpBonus(h))*(1+effect.hpPercent/100));}
 export function levelUp(h,xp){
@@ -1039,10 +1043,10 @@ export function levelUp(h,xp){
  if(h.level>=cap)h.xp=0;
 }
 export function locationOwner(state,kind){return getHeroes(state).find(hero=>hero.job&&(hero.job.trainingLocation??(hero.job.kind==='series'?hero.job.location:hero.job.kind))===kind)??null;}
-export const locationRequiredLevel=(kind,state=null)=>kind==='technopark'&&state?.completedLocations?.technoparkRoof?7:(LOCATION_LEVELS[kind]??1);
+export const locationRequiredLevel=(kind,state=null)=>kind==='technopark'&&state?.completedLocations?.technoparkRoof?8:(LOCATION_LEVELS[kind]??1);
 function requireLocationLevel(hero,kind,special=false,state=null){requireThat(!hero.researchLeader,'Руководитель центра недоступен для обычных локаций.');requireThat(!needsAdventureRecovery(hero),hero.adventureCooldownUntil?'Герой ещё восстанавливается после вылазки.':'После приключения герою нужен отдых для восстановления параметров.');requireThat(!radiationBlocksMissions(hero),'Сильное облучение. Сначала сними радиацию.');requireThat(!(isCombatJob(kind)||special)||PROFESSIONS[hero.profession??'saboteur'].combatReady,'Боевые параметры этой профессии ещё не заданы.');requireThat(hero.level>=locationRequiredLevel(kind,state),`${locationName(kind,state)}: требуется ${locationRequiredLevel(kind,state)}-й уровень героя.`);}
 function requireFreeLocation(state,kind){const owner=locationOwner(state,kind);requireThat(!owner,`Локация занята: ${owner?.name??''}. Сначала получи результат.`);}
-export const locationName=(kind,state=null)=>kind==='technopark'&&state?.completedLocations?.technoparkRoof?'Поверхность в окрестностях Технопарка':({kolomTunnels:'Жуки тоннелей Коломенской',pukGrassSearch:'Поход за пук-травой',mission:'Мусорные кучи',patrol:'Патрулирование тоннелей',technopark:'Исследовать Технопарк',caravan:'С караваном на Павелецкую',surface:'Рыскать в окрестностях станции',zilTunnels:ZIL_TUNNELS.name,surfaceShops:SURFACE_SHOPS.name,help:'Помогать на станции',rest:REST_OPTIONS.station.name}[kind]??'Задание');
+export const locationName=(kind,state=null)=>kind==='technopark'&&state?.completedLocations?.technoparkRoof?'Поверхность в окрестностях Технопарка':({southKolomenskaya:'На юг от Коломенской',kolomTunnels:'Жуки тоннелей Коломенской',pukGrassSearch:'Поход за пук-травой',mission:'Мусорные кучи',patrol:'Патрулирование тоннелей',technopark:'Исследовать Технопарк',caravan:'С караваном на Павелецкую',surface:'Рыскать в окрестностях станции',zilTunnels:ZIL_TUNNELS.name,surfaceShops:SURFACE_SHOPS.name,help:'Помогать на станции',rest:REST_OPTIONS.station.name}[kind]??'Задание');
 export const HERO_MARKS={regeneration:{name:'Регенерация',description:'В начале своего хода в бою восстанавливает 3 HP. После успешного прохождения локации — полное здоровье до доступного максимума. Каждая единица облучения блокирует 20 HP.'},darkGrasp:{name:'Тёмная хватка',description:'В первый ход героя каждого боя после стартовой гранаты наносит выбранному противнику (20–80) × Восприятие термического урона. Уворот против сложности 14 уменьшает урон вдвое. Гранаты не расходуются.'}};
 export const SPECIAL_LOCATIONS={
  help:{name:'Тревога! Нападение крыс!',chance:7,description:'Четыре проверки сложности 10. Каждый успех приводит к бою с бешеной крысой (70 HP, укус 30–40). Награды удваиваются, за каждую победу ещё 5 A и 5 опыта.'},
@@ -1178,6 +1182,7 @@ function ordinaryLocationLoot(kind,result){
  return [];
 }
 function makeRun(s,hero,kind,at,seed,allowSpecial=true){
+ if(kind==='southKolomenskaya')requireThat(s.molchunHikeUnlocked,'Сначала выслушайте Молчуна.');
  if(kind==='kolomTunnels')requireThat(s.completedLocations?.kolomenskaya,'Сначала очисти Коломенскую.');
  if(kind==='pukGrassSearch')requireThat(s.completedLocations?.technoparkRoof,'Сначала отремонтируй Технопарк.');
  startStimulant(hero,kind);const config=heroConfig(s,hero,kind==='technopark'&&s.completedLocations?.technoparkRoof?'surface':kind),run=createRun(s,hero,kind,at,seed,allowSpecial,config);
@@ -1186,7 +1191,7 @@ function makeRun(s,hero,kind,at,seed,allowSpecial=true){
   run.result.heavyAmmoRemaining=config.hero.heavyAmmo;
   run.result.heavyAmmoSpent=(hero.heavyAmmo??0)-config.hero.heavyAmmo;
  }if(run.result)run.result.doctorRadiationRemoved=config.hero.doctorRadiationRemoved??0;run.claimLevel=hero.level;run.startMaxHp=effectiveMaxHp(hero);if(run.result)run.result.minimumHp=Math.min(hero.hp,run.result.hp??hero.hp,run.result.minimumHp??Infinity,...(run.result.battles??[]).map(b=>b.minimumHp??b.hp));if(hero.activeStimulant||hero.activeSecondStimulant)run.stimulant=true;if(run.result?.alive!==false&&run.result){const n=hero.nationalityBonuses??{};if((run.result.money??0)>0){const combat=(run.result.battles?.length??0)>0;run.result.money=roundRatio(run.result.money,100+(n.questMoneyPercent<0?n.questMoneyPercent:0)+(combat?0:n.noncombatMoneyPercent??0));}}
- if(run.result&&run.result.alive!==false){run.result.xp=(run.result.xp??0)+(config.hero.practiceXp??0);applyProfessionRewards({...hero,perception:heroAttributes(hero).perception},run.result,locationRequiredLevel(kind,s),kind==='surface'?1:['zilTunnels','surfaceShops','pukGrassSearch'].includes(kind)?2:0,rng(seed^0x7abc123),ITEMS);
+ if(run.result&&!run.result.escaped&&run.result.alive!==false){run.result.xp=(run.result.xp??0)+(config.hero.practiceXp??0);applyProfessionRewards({...hero,perception:heroAttributes(hero).perception},run.result,locationRequiredLevel(kind,s),kind==='surface'?1:['zilTunnels','surfaceShops','pukGrassSearch'].includes(kind)?2:0,rng(seed^0x7abc123),ITEMS);
   if(run.result.radiation!=null)run.result.radiation=Math.max(0,run.result.radiation-scientistRadiationReduction([hero]));
   const chance=hero.nationalityBonuses?.extraLootChance??0;
   if(chance&&isCombatJob(kind)){
@@ -1219,6 +1224,20 @@ function createRun(s,hero,kind,at,seed,allowSpecial,baseConfig){
   return {kind,seed,startedAt:at,endsAt:at+Math.round(seconds*1000),result};
  }
  const duration=ms=>missionDuration(hero,ms);
+ if(kind==='southKolomenskaya'){
+  requireThat(s.molchunHikeUnlocked&&hero.level>=10,'Нужен инструктаж Молчуна и 10-й уровень.');requireThat(s.filters>=3,'Нужны 3 фильтра.');spendResearchFilters(s,3);
+  const random=rng(seed),roll=random.int(1,100),gorbulya=roll<=60,count=roll<=45?1:roll<=60?2:1;
+  const enemy=gorbulya?GORBULYA:{name:'Аберрация',boss:false,hp:550,maxHp:550,armor:70,thermalArmor:10,accuracy:20,damageMin:60,damageMax:200,stealth:3,initiative:1,evasion:55,doubleStrikeEvery:2,regeneration:10};
+  const result=expedition({...baseConfig,rat:enemy,mission:{escapeFlying:true,fixedEncounters:count,segments:1,encounterGroups:[Array.from({length:count},()=>({...enemy}))],baseXp:60,killXp:gorbulya?90:110,findXp:0,lootXp:0},loot:[]},random,{...hero,trace:true});
+  const external=random.int(6,10);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(baseConfig.hero.halveRadiation?Math.ceil(external/(2*baseConfig.hero.halveRadiation)):external)-(baseConfig.hero.radiationProtection??0)):0;
+  result.events.unshift({type:'поверхность',text:'На юг от Коломенской: '+enemy.name+' ×'+count+'.'});
+  if(result.alive&&!result.escaped){for(const find of [{item:'metalParts',dc:12,min:3,max:5},{item:'electronicParts',dc:16,min:2,max:3},{item:'steel',dc:20,min:1,max:2}]){const check=perceptionCheck(baseConfig.hero,random,baseConfig.hero.perception+(baseConfig.hero.perceptionCheckBonus??0)+(baseConfig.hero.lootBonus??0)-(baseConfig.hero.checkPenalty??0),find.dc,{events:result.events});const qty=check.success?random.int(find.min,find.max):0;if(qty)result.loot[find.item]=(result.loot[find.item]??0)+qty;result.events.push({type:'поиск добычи',...check,dc:find.dc,drops:qty?[{id:find.item,qty}]:[]});}
+   for(const [item,chance,max]of [['oldMedicines',15,1],['acid',25,2],['armorPlates',25,2],['intactBook',8,1],['scientificBook',3,1]])if(random.int(1,100)<=chance)result.loot[item]=(result.loot[item]??0)+random.int(1,max);
+   if(random.int(1,100)<=5){const item=random.int(1,100)<=60?'weaponUpgradePlan':'armorUpgradePlan';result.loot[item]=(result.loot[item]??0)+1;}
+  }
+  return {kind,seed,startedAt:at,endsAt:at+duration(150000),result};
+ }
+
  if(kind==='kolomTunnels'){const result=kolomTunnels(baseConfig,rng(seed),{...hero,doctorKits:hero.doctorKits??0}, {itemValue,canUpgrade,upgradedItem});return {kind,seed,startedAt:at,endsAt:at+duration(120000),result};}
 
  if(kind==='pukGrassSearch'){
@@ -1268,13 +1287,13 @@ function createRun(s,hero,kind,at,seed,allowSpecial,baseConfig){
   return {kind,seed,startedAt:at,endsAt:at+duration(CARAVAN.seconds*1000),result};
  }
  if(kind==='technopark'&&s.completedLocations?.technoparkRoof){
-  requireThat(hero.level>=7,'Требуется 7-й уровень героя.');requireThat(s.filters>=2,'Для окрестностей Технопарка нужны 2 фильтра.');spendResearchFilters(s,2);
-  const random=rng(seed),count=random.int(1,100)<=35?2:1;
-  const config={...baseConfig,rat:{...MATURE_GUARD,loot:undefined},mission:{fixedEncounters:count,baseXp:40,killXp:45,findXp:0,lootXp:0,lootPerKill:true},loot:TECHNOPARK.loot};
+  requireThat(hero.level>=8,'Требуется 8-й уровень героя.');requireThat(s.filters>=2,'Для окрестностей Технопарка нужны 2 фильтра.');spendResearchFilters(s,2);
+  const random=rng(seed),gorbulya=random.int(1,100)<=15,count=gorbulya?1:random.int(1,100)<=35?2:1;
+  const config={...baseConfig,rat:gorbulya?GORBULYA:{...MATURE_GUARD,loot:undefined},mission:{escapeFlying:true,fixedEncounters:count,baseXp:40,killXp:45,findXp:0,lootXp:0,lootPerKill:true},loot:gorbulya?[]:TECHNOPARK.loot};
   const result=expedition(config,random,{...hero,trace:true});
-  const external=random.int(2,4);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.floor(external/2):external)-(config.hero.radiationProtection??0)):0;
-  result.events.unshift({type:'поверхность',text:'Поиск материалов в окрестностях восстановленного Технопарка. Матёрых Стражей: '+count+'.'});
-  if(result.alive){
+  const external=random.int(2,4);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.ceil(external/(2*config.hero.halveRadiation)):external)-(config.hero.radiationProtection??0)):0;
+  result.events.unshift({type:'поверхность',text:'Вы выходите на поверхность у Технопарка. '+(gorbulya?'На героя нападает Горбуля.':'Матёрых Стражей: '+count+'.')});
+  if(result.alive&&!result.escaped){
    for(const find of [{item:'metalParts',dc:10,min:2,max:3},{item:'strongTape',dc:14,min:1,max:2},{item:'electronicParts',dc:18,min:1,max:1}]){
     const check=perceptionCheck(config.hero,random,config.hero.perception+(config.hero.perceptionCheckBonus??0)+(config.hero.lootBonus??0)-(config.hero.checkPenalty??0),find.dc,{events:result.events,trace:true});
     const qty=check.success?random.int(find.min,find.max):0;if(qty)result.loot[find.item]=(result.loot[find.item]??0)+qty;
@@ -1291,7 +1310,7 @@ function createRun(s,hero,kind,at,seed,allowSpecial,baseConfig){
   const random=rng(seed),locationRadiation=s.completedLocations?.technoparkRoof?0:random.int(TECHNOPARK.radiation.min,TECHNOPARK.radiation.max);
   const result=expedition(config,random,{hp:hero.hp,bandages:hero.bandages,dressingKits:hero.dressingKits,doctorKits:hero.doctorKits??0,medicKits:hero.medicKits,grenades:hero.grenades,molotovs:hero.molotovs,tinGrenades:hero.tinGrenades,lu216Grenades:hero.lu216Grenades,radioactiveGrenades:hero.radioactiveGrenades,dynamites:hero.dynamites,trace:true});
   result.locationRadiation=locationRadiation;
-  result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.floor(locationRadiation/2):locationRadiation)-config.hero.radiationProtection):0;
+  result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.ceil(locationRadiation/(2*config.hero.halveRadiation)):locationRadiation)-config.hero.radiationProtection):0;
   result.events.unshift({type:'радиация локации',level:locationRadiation,protection:config.hero.radiationProtection,received:result.radiation});
   return {kind,seed,startedAt:at,endsAt:at+duration(TECHNOPARK.seconds*1000),result};
  }
@@ -1348,12 +1367,13 @@ export function trainingCenterSlots(state){
  if(state.playerRole!=='tea'||!hasBuilding(state,'trainingCenter'))return [];
  return Array.from({length:state.trainingCenter?.slotCount??1},(_,index)=>getHeroes(state).find(hero=>hero.job?.trainingSlot===index)??null);
 }
-const trainingFilters=(kind,state=null)=>kind==='technopark'&&state?.completedLocations?.technoparkRoof?2:kind==='pukGrassSearch'?2:kind==='surfaceShops'?SURFACE_SHOPS.filtersPerHero:kind==='zilTunnels'?ZIL_TUNNELS.filtersPerHero:kind==='surface'?1:0;
+const trainingFilters=(kind,state=null)=>kind==='southKolomenskaya'?3:kind==='technopark'&&state?.completedLocations?.technoparkRoof?2:kind==='pukGrassSearch'?2:kind==='surfaceShops'?SURFACE_SHOPS.filtersPerHero:kind==='zilTunnels'?ZIL_TUNNELS.filtersPerHero:kind==='surface'?1:0;
 export function trainingLocations(state,hero){
  if(!hero||hero.dead||hero.isTea||hero.job||state.teaTraining?.trainerId===hero.id)return [];
  return Object.keys(LOCATION_LEVELS).filter(kind=>!locationOwner(state,kind)&&!activeSpecialLocation(state,kind)&&!trainingBlock(state,hero,kind));
 }
 function trainingBlock(state,hero,kind){
+ if(kind==='southKolomenskaya'&&!state.molchunHikeUnlocked)return 'Сначала выслушайте Молчуна';
  if(kind==='kolomTunnels'&&!state.completedLocations?.kolomenskaya)return 'Сначала очисти Коломенскую';
  if(kind==='pukGrassSearch'&&!state.completedLocations?.technoparkRoof)return 'Сначала отремонтируй Технопарк';
  if(kind==='patrol'&&!patrolReady())return 'Патрулирование пока недоступно';
@@ -1791,7 +1811,7 @@ export function visit(s,now=Date.now(),random=Math.random){let changed=advanceQu
  return changed;}
 export function openYuras(s,now=Date.now(),random=Math.random,merchant='yuras'){visit(s,now,random);const v=Object.hasOwn(MERCHANTS,merchant)?s[merchant]?.visit:null;requireThat(v&&!s[merchant].banned,'Торговец ещё в пути.');if(merchant==='yuras'&&s[merchant].level>=MAX_MERCHANT_LEVEL&&!v.giftClaimed){v.giftClaimed=true;v.giftAmount=(30+Math.floor(random()*71))*10;s.money+=v.giftAmount;addHistory(s,`Подарок Юрася: +${v.giftAmount/10} A. «Вот держи, друган, твоя доля за помощь».`,now);}if(merchant==='vasek'&&s[merchant].level>=MAX_MERCHANT_LEVEL&&!v.giftClaimed){receive(s,[{item:'rareMushrooms',qty:1}]);v.giftClaimed=true;v.giftItem='rareMushrooms';v.giftQty=1;addHistory(s,'Подарок Васька: редкий подземный гриб.',now);}prepareMerchantOffers(s,merchant,random);return v;}
 function adventureRegeneration(state,active,key){active.regenerationSteps??=[];if(active.regenerationSteps.includes(key))return;active.regenerationSteps.push(key);for(const id of active.heroIds){const hero=state.heroes.find(h=>h.id===id);if(hero?.mark!=='regeneration'||hero.dead||hero.hp<=0)continue;const before=hero.hp;hero.hp=Math.min(effectiveMaxHp(hero),hero.hp+30);(active.history??=[]).push({type:'регенерация приключения',heroId:id,healed:hero.hp-before,hp:hero.hp});}}
-function applyAdventureRadiation(state,active){if(active.radiationApplied)return;active.radiationApplied=true;active.locationRadiation??=2;active.radiationResults=[];active.scientistDoseReduction??=scientistRadiationReduction(active.heroIds.map(id=>state.heroes.find(h=>h.id===id)),()=>rng((active.startedAt??0)+17).int(1,2)-1);for(const id of active.heroIds){const hero=state.heroes.find(h=>h.id===id);if(!hero)continue;const config=heroConfig(state,hero,'surface').hero;if(hero.activeStimulant||hero.activeSecondStimulant)finishStimulant(hero,{stimulant:true});if(hero.dead||hero.hp<=0)continue;const protection=config.radiationProtection,dose=Math.max(0,(config.halveRadiation?Math.floor(active.locationRadiation/2):active.locationRadiation)-protection-active.scientistDoseReduction);hero.radiation=(hero.radiation??0)+dose;hero.hp=Math.min(hero.hp,effectiveMaxHp(hero));active.radiationResults.push({heroId:id,name:hero.name,level:active.locationRadiation,protection,received:dose,total:hero.radiation});}}
+function applyAdventureRadiation(state,active){if(active.radiationApplied)return;active.radiationApplied=true;active.locationRadiation??=2;active.radiationResults=[];active.scientistDoseReduction??=scientistRadiationReduction(active.heroIds.map(id=>state.heroes.find(h=>h.id===id)),()=>rng((active.startedAt??0)+17).int(1,2)-1);for(const id of active.heroIds){const hero=state.heroes.find(h=>h.id===id);if(!hero)continue;const config=heroConfig(state,hero,'surface').hero;if(hero.activeStimulant||hero.activeSecondStimulant)finishStimulant(hero,{stimulant:true});if(hero.dead||hero.hp<=0)continue;const protection=config.radiationProtection,dose=Math.max(0,(config.halveRadiation?Math.ceil(active.locationRadiation/(2*config.halveRadiation)):active.locationRadiation)-protection-active.scientistDoseReduction);hero.radiation=(hero.radiation??0)+dose;hero.hp=Math.min(hero.hp,effectiveMaxHp(hero));active.radiationResults.push({heroId:id,name:hero.name,level:active.locationRadiation,protection,received:dose,total:hero.radiation});}}
 function adventureCombatScene(active){
  const combat=active.pendingCombat;
  if(combat?.sceneId)return combat.sceneId;
@@ -1962,7 +1982,7 @@ const firstNewLevel=h.level+1,job=h.job,bonus=claimBonus(h,job),nationalBonus=na
   addHistory(s,`${h.name}: Облучён (${h.radiation}).`,now);
  }
  if(job.kind!=='series'){finishStimulant(h,job);if(job.kind!=='rest')batteryRadiation(h,random);}h.hp=Math.min(h.hp,effectiveMaxHp(h));if(!h.dead&&h.mark==='regeneration'&&job.kind!=='rest')h.hp=effectiveMaxHp(h);
- if(h.dead&&job.kind==='series')s.filters+=job.filters??0;if(!h.dead){s.filters+=job.kind==='series'?job.filters??0:job.result?.filters??0;paySideJob(s,h,firstNewLevel,now);}if(job.kind!=='series'&&job.kind!=='rest'){const healed=healAtMedicTent(s,h,job.endsAt);doctorRounds(s,h,job,job.seed,now);if(healed)addHistory(s,'Палатка медика · '+h.name+': +'+Math.round(healed*10)/10+' HP.',now);}h.lastHeavyReload=job.kind==='rest'?null:settleHeavyAmmo(s,h,job.kind==='series'?{heavyAmmoRemaining:job.worker.heavyAmmo,heavyAmmoSpent:job.reports.reduce((total,run)=>total+(run.result?.heavyAmmoSpent??0),0)}:job.result,now);recordKeeperProgress(s,h,job);const completedLocation=job.kind==='series'?job.location:job.kind;if(['mission','help','patrol','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels'].includes(completedLocation)&&!h.dead&&(job.kind!=='series'||job.completed>0)){
+ if(h.dead&&job.kind==='series')s.filters+=job.filters??0;if(!h.dead){s.filters+=job.kind==='series'?job.filters??0:job.result?.filters??0;paySideJob(s,h,firstNewLevel,now);}if(job.kind!=='series'&&job.kind!=='rest'){const healed=healAtMedicTent(s,h,job.endsAt);doctorRounds(s,h,job,job.seed,now);if(healed)addHistory(s,'Палатка медика · '+h.name+': +'+Math.round(healed*10)/10+' HP.',now);}h.lastHeavyReload=job.kind==='rest'?null:settleHeavyAmmo(s,h,job.kind==='series'?{heavyAmmoRemaining:job.worker.heavyAmmo,heavyAmmoSpent:job.reports.reduce((total,run)=>total+(run.result?.heavyAmmoSpent??0),0)}:job.result,now);recordKeeperProgress(s,h,job);const completedLocation=job.kind==='series'?job.location:job.kind;if(['mission','help','patrol','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels','southKolomenskaya'].includes(completedLocation)&&!job.result?.escaped&&!h.dead&&(job.kind!=='series'||job.completed>0)){
  h.lastCompletedLocation=completedLocation;
  if(!s.completedLocations[completedLocation]){
   s.completedLocations[completedLocation]=true;
@@ -2205,13 +2225,13 @@ function actInternal(state,action,now=Date.now(),random=Math.random){if(action.t
   const id=action.mission??'zilRoute',mission=INTERACTIVE_MISSIONS[id];
   const resetReplay=Boolean(s.testAdventureReplay?.[id]);
   const localRoof=id==='roofRoute'&&localRoofTesting;
-  const roofTest=!resetReplay&&localRoof&&(!repairMaterialsAvailable(s)||!s.completedLocations.surface||s.completedLocations.technoparkRoof);
+  const roofTest=!teaReplayAvailable(s,id)&&!resetReplay&&localRoof&&(!repairMaterialsAvailable(s)||!s.completedLocations.surface||s.completedLocations.technoparkRoof);
   requireThat(mission&&(s.completedLocations.surface||localRoof),'Сначала вернись с первого выхода на поверхность.');
   requireThat(id!=='repairMaterials'||repairMaterialsAvailable(s)||s.completedLocations.repairMaterials,'Сначала прими квест о крыше Технопарка у Смотрителя.');
   requireThat(!s.interactiveMission&&!s.heroes.some(hero=>hero.job?.kind==='interactive'),'Другая сюжетная вылазка уже открыта.');
   const ids=action.heroIds,tea=s.heroes.find(hero=>hero.isTea&&ids?.includes(hero.id));
-  const teaSolo=Boolean(tea&&ids.length===1),soloPerk=teaSolo,teaRepeat=Boolean(s.completedLocations[id]&&teaSolo&&hasLevelPerk(tea,'tea-repeat'));
-  requireThat(!s.completedLocations[id]||resetReplay||teaRepeat,'Повтор этой вылазки доступен только Чаю с перком «Порыскать еще…».');
+  const teaSolo=Boolean(tea&&ids.length===1),soloPerk=teaSolo,teaRepeat=Boolean(teaSolo&&teaReplayAvailable(s,id));
+  requireThat(!s.completedLocations[id==='roofRoute'?'technoparkRoof':id]||resetReplay||teaRepeat,'Повтор этой вылазки доступен только Чаю с перком «Порыскать еще…».');
   requireThat(id!=='repairMaterials'||!s.completedLocations[id]||resetReplay||teaRepeat,'Поиск материалов уже завершён.');
   requireThat(!teaRepeat||!s.teaRepeats?.[id],'Повтор Чая уже использован.');
   const merchant=action.merchant;
@@ -2493,11 +2513,11 @@ function actInternal(state,action,now=Date.now(),random=Math.random){if(action.t
  }
  case 'prepareNationalities':{prepareNationalityOffers(s,random,action.target??'hire');break;}
  case 'updateNationality':{const hero=idleHero(s);requireThat(!hero.nationalityVersion,'Национальность уже обновлена.');applyNationality(s,hero,action,'update:'+hero.id);addHistory(s,hero.name+': национальность обновлена.',now);break;}
- case 'packStimulant':{const hero=idleHero(s,true);const item=action.item??'combatStimulator';requireThat(ITEMS[item]?.type==='stimulant','Это не стимулятор.');const row=s.inventory.find(x=>x.item===item&&(!action.uid||x.uid===action.uid));requireThat(row,'Нет стимулятора.');const bonusApplied=Boolean(row.stimulantBonusApplied),extra=hero.profession==='medic'&&hasMedicPerk(hero,'charges')&&!bonusApplied;const charges=extra?Math.floor((row.charges??ITEMS[item].baseCharges??10)*1.5):(row.charges??ITEMS[item].baseCharges??10);const stimulantBonusApplied=bonusApplied||extra;
+ case 'packStimulant':{const hero=idleHero(s,true);const item=action.item??'combatStimulator';requireThat(ITEMS[item]?.type==='stimulant','Это не стимулятор.');const row=s.inventory.find(x=>x.item===item&&(!action.uid||x.uid===action.uid));requireThat(row,'Нет стимулятора.');const bonusApplied=Boolean(row.stimulantBonusApplied),extra=hero.profession==='medic'&&hasMedicPerk(hero,'charges')&&!bonusApplied;const charges=extra?Math.floor(stimulantCharges(row)*1.5):stimulantCharges(row);const stimulantBonusApplied=bonusApplied||extra;
   requireThat(!(hero.stimulants>0&&(hero.stimulantItem??'combatStimulator')===item)&&!(hero.secondStimulant?.charges>0&&hero.secondStimulant.item===item),'Такой стимулятор уже снаряжён.');
-  if(hero.stimulants>0){requireThat(hero.profession==='medic'&&hasMedicPerk(hero,'sanitary')&&!(hero.secondStimulant?.charges>0),'Все слоты стимуляторов заняты.');hero.secondStimulant={item,quality:itemQuality(row),charges,stimulantBonusApplied};}
-  else{hero.stimulantItem=item;hero.stimulantQuality=itemQuality(row);hero.stimulants=charges;hero.stimulantBonusApplied=stimulantBonusApplied;}removeRow(s,row.uid);break;}
- case 'unpackStimulant':{const hero=idleHero(s,true);if(action.slot==='second'){requireThat(hero.secondStimulant?.charges>0,'Слот пуст.');receive(s,[{...hero.secondStimulant,qty:1}]);delete hero.secondStimulant;break;}requireThat(hero.stimulants>0,'Слот пуст.');receive(s,[{item:hero.stimulantItem??'combatStimulator',qty:1,charges:hero.stimulants,stimulantBonusApplied:hero.stimulantBonusApplied??true,...(hero.stimulantQuality?{quality:hero.stimulantQuality}:{})}]);hero.stimulants=0;delete hero.stimulantItem;delete hero.stimulantQuality;break;}
+  if(hero.stimulants>0){requireThat(hero.profession==='medic'&&hasMedicPerk(hero,'sanitary')&&!(hero.secondStimulant?.charges>0),'Все слоты стимуляторов заняты.');hero.secondStimulant={item,quality:itemQuality(row),charges,stimulantBonusApplied,fullCharges:row.fullCharges??stimulantCharges({...row,charges:undefined})*(extra?1.5:1)};}
+  else{hero.stimulantItem=item;hero.stimulantQuality=itemQuality(row);hero.stimulants=charges;hero.stimulantFullCharges=row.fullCharges??Math.floor(stimulantCharges({...row,charges:undefined})*(extra?1.5:1));hero.stimulantBonusApplied=stimulantBonusApplied;}removeRow(s,row.uid);break;}
+ case 'unpackStimulant':{const hero=idleHero(s,true);if(action.slot==='second'){requireThat(hero.secondStimulant?.charges>0,'Слот пуст.');receive(s,[{...hero.secondStimulant,qty:1}]);delete hero.secondStimulant;break;}requireThat(hero.stimulants>0,'Слот пуст.');receive(s,[{item:hero.stimulantItem??'combatStimulator',qty:1,charges:hero.stimulants,fullCharges:hero.stimulantFullCharges,stimulantBonusApplied:hero.stimulantBonusApplied??true,...(hero.stimulantQuality?{quality:hero.stimulantQuality}:{})}]);hero.stimulants=0;delete hero.stimulantItem;delete hero.stimulantQuality;break;}
  case 'acceptHansaQuest':{
   requireThat(hansaQuestAvailable(s)&&!s.hansaQuestAccepted,'Квест Васька недоступен.');
   s.hansaQuestAccepted=true;
@@ -2556,6 +2576,9 @@ function actInternal(state,action,now=Date.now(),random=Math.random){if(action.t
   removeItem(s,'darkCrystal',1);hero.mark=action.mark;hero.hp=Math.min(hero.hp,effectiveMaxHp(hero));s.darkCrystalDropped=true;
   addHistory(s,`${hero.name}: получена Метка «${HERO_MARKS[action.mark].name}».`,now);break;
  }
+ case 'readExperience':{
+ const hero=idleHero(s,true),item=ITEMS[action.item];requireThat(item?.experience>0,'Этот предмет нельзя прочитать.');removeItem(s,action.item,1);const xp=heroExperience(hero,item.experience);levelUp(hero,xp);addHistory(s,hero.name+' прочитал «'+item.name+'»: +'+xp+' XP.',now);break;
+ }
  case 'teaNotes':{
   const hero=idleHero(s,true);requireThat(!hero.isTea,'Чай не может использовать свои записки.');
   removeItem(s,'teaNotes',1);hero.extraPerkChoices=(hero.extraPerkChoices??0)+1;break;
@@ -2609,8 +2632,8 @@ for(const item of [...rebirthQuote(s,trainer).equipment,...supplies])addToInvent
 s.money+=(trainer.heavyAmmo??0)*(heavyAmmoWeapon(trainer)?.ammoCost??10)+(trainer.reserveHeavyAmmo??0)*(heavyAmmoWeapon(trainer)?.ammoCost?10:200);
 if(trainer.mark)hero.mark=trainer.mark;
 hero.isTea=true;hero.name+=' — Чай';levelUp(hero,training.xp);hero.hp=effectiveMaxHp(hero);s.heroes=s.heroes.filter(member=>member.id!==training.trainerId);s.heroes.unshift(hero);s.teaId=hero.id;delete s.teaTraining;}else s.heroes.push(hero);s.hireNationalityRerolls=0;s.shekelFreeHire=false;s.hero=hero;s.selectedHeroId=hero.id;addHistory(s,`${hero.name} (${p.name}) принят на станцию.`,now);break;}
- case 'setRepeatPreferences':{requireThat(h,'Сначала выбери героя.');const {location,total,threshold}=action;requireThat(['mission','help','rest','patrol','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels'].includes(location),'Нет такой локации.');requireThat(Number.isInteger(total)&&total>=2&&total<=5,'Выбери от 2 до 5 прохождений.');requireThat([60,40,20].includes(threshold),'Выбери порог здоровья.');h.repeatPreferences={...h.repeatPreferences,[location]:{total,threshold}};break;}
- case 'startSeries':{const hero=idleHero(s),kind=action.location,total=action.total,threshold=action.threshold;requireThat(['mission','patrol','help','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels'].includes(kind),'Нет такой локации.');requireFreeLocation(s,kind);requireThat(!activeSpecialLocation(s,kind),'Особую локацию можно пройти только один раз за появление.');requireLocationLevel(hero,kind,false,s);requireThat(Number.isInteger(total)&&total>=2&&total<=5,'Выбери от 2 до 5 прохождений.');requireThat([60,40,20].includes(threshold),'Выбери порог здоровья.');requireThat(hero.hp/effectiveMaxHp(hero)>=threshold/100,'Здоровье уже ниже выбранного порога.');const seeds=Array.from({length:total},()=>Math.floor(random()*4294967296)),worker=clone(hero);worker.job=null;const run=makeRun(s,worker,kind,now,seeds[0]);hero.repeatPreferences={...hero.repeatPreferences,[kind]:{total,threshold}};hero.job={kind:'series',location:kind,total,threshold,seeds,worker,initial:clone(worker),run,phase:'running',completed:0,loot:{},money:0,nationalityBonus:0,xp:0,reports:[],startedAt:now,endsAt:run.endsAt};addHistory(s,`Серия: ${locationName(kind)}, ${total} прохождений.`,now);break;}
+ case 'setRepeatPreferences':{requireThat(h,'Сначала выбери героя.');const {location,total,threshold}=action;requireThat(['mission','help','rest','patrol','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels','southKolomenskaya'].includes(location),'Нет такой локации.');requireThat(Number.isInteger(total)&&total>=2&&total<=5,'Выбери от 2 до 5 прохождений.');requireThat([60,40,20].includes(threshold),'Выбери порог здоровья.');h.repeatPreferences={...h.repeatPreferences,[location]:{total,threshold}};break;}
+ case 'startSeries':{const hero=idleHero(s),kind=action.location,total=action.total,threshold=action.threshold;requireThat(['mission','patrol','help','technopark','caravan','surface','zilTunnels','surfaceShops','pukGrassSearch','kolomTunnels','southKolomenskaya'].includes(kind),'Нет такой локации.');requireFreeLocation(s,kind);requireThat(!activeSpecialLocation(s,kind),'Особую локацию можно пройти только один раз за появление.');requireLocationLevel(hero,kind,false,s);requireThat(Number.isInteger(total)&&total>=2&&total<=5,'Выбери от 2 до 5 прохождений.');requireThat([60,40,20].includes(threshold),'Выбери порог здоровья.');requireThat(hero.hp/effectiveMaxHp(hero)>=threshold/100,'Здоровье уже ниже выбранного порога.');const seeds=Array.from({length:total},()=>Math.floor(random()*4294967296)),worker=clone(hero);worker.job=null;const run=makeRun(s,worker,kind,now,seeds[0]);hero.repeatPreferences={...hero.repeatPreferences,[kind]:{total,threshold}};hero.job={kind:'series',location:kind,total,threshold,seeds,worker,initial:clone(worker),run,phase:'running',completed:0,loot:{},money:0,nationalityBonus:0,xp:0,reports:[],startedAt:now,endsAt:run.endsAt};addHistory(s,`Серия: ${locationName(kind)}, ${total} прохождений.`,now);break;}
  case 'stopSeries':{requireThat(h?.job?.kind==='series'&&h.job.phase==='break','Прервать можно только во время передышки.');stopSeries(h.job,'Остановлено игроком');break;}
  case 'repeatHero':{requireThat(h&&ready(h.job,now),'Результат ещё не готов.');const kind=h.job.kind==='series'?h.job.location:h.job.kind;requireThat(kind!=='rest','Отдых запускается отдельно, без повторов.');requireThat(!h.job.special&&!h.job.reports?.some(run=>run.special),'Особую локацию нельзя повторить.');const special=Boolean(activeSpecialLocation(s,kind));requireThat(special===Boolean(action.special),'Сценарий изменился. Проверь кнопку в отчёте.');requireThat(!(isCombatRun(h.job)&&!h.job.result.alive)&&!h.job.worker?.dead,'Сначала восстанови героя.');const job=h.job;
  const claimed=act(s,{type:'claimHero',heroId:h.id},now,random);
@@ -2618,11 +2641,20 @@ hero.isTea=true;hero.name+=' — Чай';levelUp(hero,training.xp);hero.hp=effec
   ?{type:'startSeries',location:kind,total:job.total,threshold:job.threshold,heroId:h.id}
   :{type:kind,heroId:h.id};
  return act(claimed,next,now,random);}
+ case 'molchunCafe':{
+  const quest=s.molchunCafe;requireThat(s.molchunStashesDone&&quest&&now>=quest.readyAt,'Молчун ещё не вернулся.');
+  if(action.step==='cafe'){requireThat(quest.stage==='waiting','Вы уже встретились.');quest.stage='cafe';}
+  else if(action.step==='treat'){requireThat(quest.stage==='cafe','Сначала зайдите в кафе.');pay(s,500);quest.stage='offer';}
+  else if(action.step==='learn'){requireThat(quest.stage==='offer','Сначала угостите Молчуна.');quest.stage='lesson';}
+  else if(action.step==='finish'){requireThat(quest.stage==='lesson','Выслушайте Молчуна.');quest.stage='done';s.molchunHikeUnlocked=true;addHistory(s,'Молчун ждёт у выхода. Открыт первый поход и маршрут на юг от Коломенской.',now);}
+  else throw new Error('Неверный шаг разговора.');break;
+ }
  case 'molchunTask':{
   requireThat(s.npcMeetings?.molchun&&!s.molchunStashesDone,'Задание Молчуна недоступно.');
-  requireThat(['random','money'].includes(action.reward??'random'),'Выбери награду.');removeItem(s,'metalParts',10);if(action.reward==='money')s.money+=5000;else grantNpcRandomReward(s,'molchun-stashes',5);s.molchunStashesDone=true;
+  requireThat(['random','money'].includes(action.reward??'random'),'Выбери награду.');removeItem(s,'metalParts',10);if(action.reward==='money')s.money+=5000;else grantNpcRandomReward(s,'molchun-stashes',5);s.molchunStashesDone=true;s.molchunCafe={stage:"waiting",readyAt:now+300000+Math.floor(random()*300001)};
   addHistory(s,'Молчун принял детали для ловушек. Награда получена.',now);break;
  }
+ case 'southKolomenskaya':{const hero=idleHero(s);requireLocationLevel(hero,'southKolomenskaya');requireFreeLocation(s,'southKolomenskaya');hero.job=makeRun(s,hero,'southKolomenskaya',now,Math.floor(random()*4294967296));break;}
  case 'kolomTunnels':{const hero=idleHero(s);requireLocationLevel(hero,'kolomTunnels');requireFreeLocation(s,'kolomTunnels');hero.job=makeRun(s,hero,'kolomTunnels',now,Math.floor(random()*4294967296));break;}
  case 'pukGrassSearch':{
   const hero=idleHero(s);
@@ -3229,7 +3261,7 @@ hero.isTea=true;hero.name+=' — Чай';levelUp(hero,training.xp);hero.hp=effec
   break;
  }
  case 'openYuras':openYuras(s,now,random,action.merchant);break;
- case 'trade':{const merchant=action.merchant??'yuras',npc=Object.hasOwn(MERCHANTS,merchant)?s[merchant]:null,v=npc?.visit;requireThat(v&&v.id===action.visitId,'Этот визит уже завершён.');requireThat(!npc.banned&&(npc.relation??0)>-10,'Торговец отказывается торговать.');requireThat((merchant!=='molchun'||action.modifier===0)&&TRADE_EFFECTS[action.modifier],'Неверный вариант торга.');const offer=v.offers?.[action.offer];requireThat(offer,'Предложение недоступно.');const quote=tradeQuote(offer,offer.qty,action.modifier,v.role,merchant,s);if(v.role==='seller'){requireThat(canReceive(s,[offer]),'В инвентаре не хватает места.');if(quote.shekelPrice!==null){requireThat((s.shekels??0)>=quote.shekelPrice,'Не хватает шекелей.');s.shekels-=quote.shekelPrice;}else pay(s,quote.price);const {currency,...goods}=offer;receive(s,[{...goods,origin:'bought'}]);}else{requireThat(tradeQuote(offer,offer.qty,0,'buyer',merchant,s).price<=(v.buyBudget??merchantBuyBudget(s,merchant)),'Торговец не готов заплатить столько за один предмет.');const row=s.inventory.find(x=>x.uid===offer.inventoryUid);requireThat(row&&row.item===offer.item&&row.qty>=offer.qty,'Этого предмета уже нет в инвентаре.');removeRow(s,row.uid,offer.qty);if(quote.shekelPrice!==null)s.shekels=(s.shekels??0)+quote.shekelPrice;else s.money+=quote.price;}if(merchant!=='molchun'){npc.relation=quote.relation;const previousLevel=npc.level;gainMerchantXp(npc,quote.xp);if(npc.level>previousLevel)addHistory(s,`${MERCHANTS[merchant].name}: уровень ${npc.level}.`,now);}npc.nextAt=now+quote.cooldown;npc.visit=null;addHistory(s,`Сделка · ${MERCHANTS[merchant].name}: ${ITEMS[offer.item].name}, ${quote.shekelPrice===null?quote.price/10+' A':quote.shekelPrice+' ₪'}.`,now);break;}
+ case 'trade':{const merchant=action.merchant??'yuras',npc=Object.hasOwn(MERCHANTS,merchant)?s[merchant]:null,v=npc?.visit;requireThat(v&&v.id===action.visitId,'Этот визит уже завершён.');requireThat(!npc.banned&&(npc.relation??0)>-10,'Торговец отказывается торговать.');requireThat((merchant!=='molchun'||action.modifier===0)&&TRADE_EFFECTS[action.modifier],'Неверный вариант торга.');const offer=v.offers?.[action.offer];requireThat(offer,'Предложение недоступно.');requireThat(v.role!=='buyer'||ITEMS[offer.item]?.value>0,'Этот предмет нельзя продать.');const quote=tradeQuote(offer,offer.qty,action.modifier,v.role,merchant,s);if(v.role==='seller'){requireThat(canReceive(s,[offer]),'В инвентаре не хватает места.');if(quote.shekelPrice!==null){requireThat((s.shekels??0)>=quote.shekelPrice,'Не хватает шекелей.');s.shekels-=quote.shekelPrice;}else pay(s,quote.price);const {currency,...goods}=offer;receive(s,[{...goods,origin:'bought'}]);}else{requireThat(tradeQuote(offer,offer.qty,0,'buyer',merchant,s).price<=(v.buyBudget??merchantBuyBudget(s,merchant)),'Торговец не готов заплатить столько за один предмет.');const row=s.inventory.find(x=>x.uid===offer.inventoryUid);requireThat(row&&row.item===offer.item&&row.qty>=offer.qty,'Этого предмета уже нет в инвентаре.');removeRow(s,row.uid,offer.qty);if(quote.shekelPrice!==null)s.shekels=(s.shekels??0)+quote.shekelPrice;else s.money+=quote.price;}if(merchant!=='molchun'){npc.relation=quote.relation;const previousLevel=npc.level;gainMerchantXp(npc,quote.xp);if(npc.level>previousLevel)addHistory(s,`${MERCHANTS[merchant].name}: уровень ${npc.level}.`,now);}npc.nextAt=now+quote.cooldown;npc.visit=null;addHistory(s,`Сделка · ${MERCHANTS[merchant].name}: ${ITEMS[offer.item].name}, ${quote.shekelPrice===null?quote.price/10+' A':quote.shekelPrice+' ₪'}.`,now);break;}
  case 'bribeMerchant':{const id=action.merchant,npc=Object.hasOwn(MERCHANTS,id)?s[id]:null;requireThat(id!=='molchun'&&npc?.visit&&!npc.banned&&npc.relation===-10,'Задобрить торговца сейчас нельзя.');pay(s,merchantBribeCost(s,id));npc.relation=-8;addHistory(s,MERCHANTS[id].name+': торговец задобрен, отношение −8.',now);break;}
  case 'robMerchant':{const id=action.merchant,npc=Object.hasOwn(MERCHANTS,id)?s[id]:null;requireThat(id!=='molchun'&&npc?.visit&&!npc.banned&&npc.relation===-10,'Ограбление сейчас недоступно.');const bandit=s.heroes.find(x=>x.id===action.banditId);requireThat(bandit?.profession==='bandit'&&!bandit.dead&&!bandit.job,'Нужен живой свободный бандит.');const loot=merchantRobberyLoot(s,id);requireThat(canReceive(s,loot),'Освободи место в инвентаре для всей добычи торговца.');const foe=merchantFighter(s,id),f=foe.config.hero,w=ITEMS[foe.hero.weapon];const enemy={name:MERCHANTS[id].name,hp:foe.hero.hp,initiative:f.initiative,stealth:f.perception,agility:f.agility,accuracy:f.accuracy,evasion:f.evasion,armor:f.armor,thermalArmor:f.thermalArmor??0,damageMin:(id==='pikiSix'?f.weapons.main.min:w.min)+f.strength*10,damageMax:(id==='pikiSix'?f.weapons.main.max:w.max)+f.strength*10,attackName:w.name};const config=heroConfig(s,bandit);config.rat=enemy;const result=battle(config,rng(Math.floor(random()*4294967296)),bandit.hp,{trace:true});bandit.hp=result.hp;bandit.dead=result.hp<=0;if(bandit.dead)for(const key of ['bandages','dressingKits','doctorKits','medicKits','grenades','molotovs','tinGrenades','lu216Grenades','radioactiveGrenades','dynamites','stimulants'])bandit[key]=0;npc.visit=null;npc.nextAt=now+merchantCooldown(s,id);let stolen=null;if(result.won){receive(s,loot);npc.banned=true;}else{const slots=['weapon','body'].filter(key=>bandit[key]);if(slots.length){const key=slots[Math.min(slots.length-1,Math.floor(random()*slots.length))];stolen={...clone(bandit[key+'Details']??{}),item:bandit[key],qty:1};bandit[key]=null;bandit[key+'Details']=null;addHistory(s,MERCHANTS[id].name+' забрал у бандита: '+itemName(stolen)+'.',now);}}npc.lastRobbery={...result,stolen,banditName:bandit.name,loot:result.won?loot:[],merchant:id};addHistory(s,result.won?bandit.name+' ограбил '+MERCHANTS[id].name+'. Торговец больше не вернётся.':'Так тебе и надо. '+MERCHANTS[id].name+' ушёл до следующего визита, отношение −10.',now);break;}
  case 'banMerchant':{const merchant=action.merchant,npc=Object.hasOwn(MERCHANTS,merchant)?s[merchant]:null;requireThat(merchant!=='molchun'&&npc?.visit&&!npc.banned&&npc.relation===-10,'Нельзя прогнать торговца.');npc.banned=true;npc.expelled=true;npc.visit=null;addHistory(s,MERCHANTS[merchant].name+' прогнан со станции навсегда.',now);break;}
@@ -3396,3 +3428,11 @@ export function act(state,action,now=Date.now(),random=Math.random){
  }
 }
 
+
+// Explicit expedition shipment: overflow remains in temporary inventory rows.
+export function receiveHikeHabar(state,entries,receipt){
+ const s=structuredClone(state);s.hikeHabarReceipts??={};
+ if(s.hikeHabarReceipts[receipt])return s;
+ for(const row of entries){if(ITEMS[row.item]?.type!=='habar'||!Number.isInteger(row.qty)||row.qty<1)throw Error('Некорректный хабар.');addToInventory(s.inventory,row.item,row.qty,row);}
+ s.hikeHabarReceipts[receipt]=true;return s;
+}

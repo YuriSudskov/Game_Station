@@ -60,7 +60,7 @@ export function runKolom(s,action,now,random,c){
   const entries=[];let anyAlive=false;
   for(const member of party){h=member;h.job=null;const dead=h.dead||h.hp<=0;
    if(dead){h.dead=true;h.missingOnMission=true;h.missingMission='kolomenskaya';h.missingScene=h.fallenScene??a.combatScene??a.resumeNode??a.node;h.deathRecord={at:now,mission:'kolomenskaya',scene:h.missingScene,cause:'Погиб в бою; отряд не смог эвакуировать тело.'};entries.push({id:h.id,name:h.name,dead:true,xp:0});continue;}
-   anyAlive=true;const cfg=config().hero,dose=Math.max(0,(cfg.halveRadiation?Math.ceil(a.locationRadiation/2):a.locationRadiation)-(cfg.radiationProtection??0));h.radiation=(h.radiation??0)+dose;
+   anyAlive=true;const cfg=config().hero,dose=Math.max(0,(cfg.halveRadiation?Math.ceil(a.locationRadiation/(2*cfg.halveRadiation)):a.locationRadiation)-(cfg.radiationProtection??0));h.radiation=(h.radiation??0)+dose;
    c.finishStimulant(h,{stimulant:true});const xp=c.adventureExperience(a,h,(a.xp+(success?150:0))/party.length);c.levelUp(h,xp);
    c.healAtMedicTent(s,h,now);h.lastHeavyReload=c.settleHeavyAmmo(s,h,{heavyAmmoRemaining:h.heavyAmmo,heavyAmmoSpent:Math.max(0,(a.initialAmmo?.[h.id]??a.initialHeavyAmmo)-(h.heavyAmmo??0))},now);h.needsAdventureRest=true;entries.push({id:h.id,name:h.name,xp,dead:false,radiation:dose});
   }

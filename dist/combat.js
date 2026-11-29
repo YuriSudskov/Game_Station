@@ -22,7 +22,7 @@ export function flameAttack(hero,weapon,targets,random){
  const dc=(random.int(1,100)+accuracy)/5+(hero.grenadeDodgeBonus??0);
  const raw=random.int(Math.round(min),Math.round(max));
  return targets.slice(0,2).map(({target,distance})=>{
-  const dodged=random.int(1,20)+(target.agility??target.stealth??0)+(target.defenseCheckBonus??0)>dc;
+  const dodged=random.int(1,20)+(target.agility??target.stealth??0)+(target.defenseCheckBonus??0)+(target.areaDodgeBonus??0)>dc;
   return {target,distance,dc,dodged,raw:raw*(dodged?.5:1)};
  });
 }
@@ -214,7 +214,7 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
     if(h.demoArea&&damageType!=='radiation'){const extra=living.find(enemy=>!near.includes(enemy)&&(enemy.distance??distance)===(h.strength>=4?2:1)+(h.grenadeRange??0)+1);if(extra)near.push(extra);}
     const targets=near.map(enemy=>{
       if(damageType==='radiation')return radioactiveBlast(enemy,random,base,dodgeDc);
-      const target=blast(enemy.name??'крыса',enemy.agility??enemy.stealth,(damageType==='physical'?enemy.armor:enemy.thermalArmor)??0,base+((national.mutantDamage??0)+(enemy.hurtHero?national.vendettaDamage??0:0))*power,dodgeDc);
+      const target=blast(enemy.name??'крыса',(enemy.agility??enemy.stealth??0)+(enemy.areaDodgeBonus??0),(damageType==='physical'?enemy.armor:enemy.thermalArmor)??0,base+((national.mutantDamage??0)+(enemy.hurtHero?national.vendettaDamage??0:0))*power,dodgeDc);
       if(enemy.halfGrenadeDamage)target.damage*=.5;
       enemy.hp-=target.damage;
       return target;
@@ -319,11 +319,13 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
     if(heroTurn&&!ambush&&h.regeneration&&hp>0&&hp<h.maxHp){const healing=Math.min(h.regeneration,h.maxHp-hp);hp+=healing;perkHealing+=healing;note('регенерация',{turn,healing,hp});}
     if(heroTurn&&!ambush&&!firstOwnTurnDone&&h.tauntFirstTurn){r.accuracy+=10;r.evasion-=20;note('жаргон',{turn,target:r.name});}
     const appliedArmHit=r.saboteurArmHit,appliedTrip=r.saboteurTrip;
+    if(r.flying)distance=Math.max(1,distance);
+    if(!heroTurn)r.attackTurns=(r.attackTurns??0)+1;
     const previousDistance=distance;
-    const rushDistance=heroTurn&&!ambush&&!firstOwnTurnDone&&!reloading?saboteurRushDistance(h,distance,main,h.weapons?.ranged):null;
+    const rushDistance=heroTurn&&!r.flying&&!ambush&&!firstOwnTurnDone&&!reloading?saboteurRushDistance(h,distance,main,h.weapons?.ranged):null;
     const rushAttack=rushDistance!==null&&previousDistance===1;
     if(rushDistance!==null){
-      distance=rushDistance;
+      distance=Math.max(r.flying?1:0,rushDistance);
       note('сближение',{turn,actor:'герой',targetName:r.name,distance});
     }
     const rush=!heroTurn&&distance===1?r.rush:null;
@@ -346,11 +348,18 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
     }
     const openingTurn=heroTurn&&!ambush&&!h.openingExtraAttackSpent;
     if(openingTurn)h.openingExtraAttackSpent=true;
+    if(heroTurn&&!ambush&&!skipsTurn&&r.flying&&config.mission?.escapeFlying&&!Object.values(h.weapons??{}).some(w=>w?.type==='ranged'&&weaponMaxDistance(h,w)>=1&&(!w.usesHeavyAmmo||h.heavyAmmo>0))){
+      const roll=random.int(1,20),bonus=h.agility+(h.agilityCheckBonus??0)-(h.checkPenalty??0),success=roll+bonus>16;
+      note('событие отряда',{text:'Побег от Горбули: Ловкость '+roll+' + '+bonus+' против 16 — '+(success?'успех, возвращение без награды':'провал')+'.'});
+      if(success)return {...finish(turn),won:false,escaped:true,reason:'побег'};
+      // A failed escape consumes this turn; the enemies retain their turns.
+      r.distance=distance;continue;
+    }
     if(rushDistance!==null&&!rushAttack) { /* The rush consumes the turn. */ }
     else if(reloadTurn&&!weapon) { /* The reload consumes the hero's turn. */ }
-    else if(heroTurn&&(!weapon||((ambush||distance>0)&&!inRange(weapon,distance)))){
+    else if(heroTurn&&(!weapon||distance>0&&(weapon.type!=='ranged'||!inRange(weapon,distance)))){
       if(!ambush&&distance>0&&(main||h.weapons?.ranged)){
-        distance--;
+        distance=Math.max(r.flying?1:0,distance-1);
         note('сближение',{turn,actor:'герой',targetName:r.name,distance});
       }else note('ожидание',{turn,actor:'герой',distance,reason:ambush||distance>0?'Нет оружия для этой дистанции':'Нет основного оружия'});
     }
@@ -374,7 +383,7 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
       const powerSwing=!heroTurn&&r.previousAttackHit?r.powerSwing:null;
       const escortTarget=!heroTurn&&caravan?.hp>0&&r.attackTarget!=='hero';
       let evasion=heroTurn?r.evasion-(r.saboteurTrip?10:0):escortTarget?caravan.evasion:defense(distance);
-      let primaryAttacks=heroTurn?heroAttackStats(h,weapon,distance,{ambush}).attacks:(r.attacksPerTurn??1);
+      let primaryAttacks=heroTurn?heroAttackStats(h,weapon,distance,{ambush}).attacks:(r.doubleStrikeEvery&&r.attackTurns%r.doubleStrikeEvery===0?2:r.attacksPerTurn??1);
       if(openingTurn&&national.openingExtraAttack)primaryAttacks++;
       if(weapon?.quickReloadShot)primaryAttacks=1;
       const offhand=heroTurn&&!ambush&&distance===0&&h.dualWield?h.weapons?.ranged:null;
@@ -387,8 +396,8 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
         const attackStats=heroTurn?heroAttackStats(h,weapon,distance,{ambush,targetHasWoundedHero:r.hurtHero,battleDamageBonus:berserkDamage,firstRanged,correctionBonus:correctionFor(weapon),focusDamageBonus:focusFor(weapon),hp}):null;
         const hasOffhandSequence=!rushAttack&&!cowboy&&offhand?.type==='melee';
         const primaryAttack=hasOffhandSequence?(attack%2?(attack+1)/2:0):attack;
-        const accuracy=heroTurn?attackStats.accuracy-(rushAttack?10:0)+secondStrikeAccuracy(h,weapon,primaryAttack)+(woundBonus?national.battleWoundAccuracy:0)+(firstMelee&&weapon.type==='melee'?(national.firstMeleeAccuracy??0):0):r.accuracy-(severelyWounded(r,ratHp,r.maxHp??config.rat.hp)?20:0)-(r.poisonAccuracy?15:0)-(r.saboteurArmHit?10:0)+(rush?.accuracyBonus??0)-(powerSwing?.accuracyPenalty??0)+(r.rageTriggered?(r.rageTurns>0?10:-10):0);
-        const armor=heroTurn?(weapon.piercing?0:weapon.damageType==='thermal'&&r.halfThermalDamage?r.thermalArmor:r.armor):escortTarget?caravan.armor:h.armor;
+        const accuracy=heroTurn?attackStats.accuracy-(rushAttack?10:0)+secondStrikeAccuracy(h,weapon,primaryAttack)+(woundBonus?national.battleWoundAccuracy:0)+(firstMelee&&weapon.type==='melee'?(national.firstMeleeAccuracy??0):0):r.accuracy-(r.distancePenalty??0)*distance-(r.doubleStrikeEvery&&r.attackTurns%r.doubleStrikeEvery===0?15:0)-(severelyWounded(r,ratHp,r.maxHp??config.rat.hp)?20:0)-(r.poisonAccuracy?15:0)-(r.saboteurArmHit?10:0)+(rush?.accuracyBonus??0)-(powerSwing?.accuracyPenalty??0)+(r.rageTriggered?(r.rageTurns>0?10:-10):0);
+        const armor=heroTurn?(weapon.piercing?0:weapon.damageType==='thermal'?r.thermalArmor:r.armor):escortTarget?caravan.armor:r.damageType==='thermal'?h.thermalArmor:h.armor;
         const damagePenalty=heroTurn?attackStats.damagePenalty:0;
         if(heroTurn&&weapon.type==='melee')firstMelee=false;if(heroTurn&&weapon.type==='ranged'){firstRanged=false;if(ambush)h.ambushRangedBonusSpent=true;}const criticalRoll=random.int(1,100),critical=criticalRoll<=(heroTurn?(h.criticalChance??5)+(weapon.criticalBonus??0)+meleeCriticalBonus(h,weapon):(r.criticalChance??3));const roll=critical?null:random.int(1,100),hit=critical||hits(roll,accuracy,evasion);
         if(!heroTurn)r.previousAttackHit=hit;
@@ -410,7 +419,7 @@ export function battle(config,random,startHp,{trace=false,damageMode=config.tria
             const dealt=wrestlingThrow?damageAfterArmor(raw+h.strength*10,r.armor??0,random):damageAfterArmor((raw+bonus+(i===0?closeBonus:0)-damagePenalty)*(heroTurn?attackStats.damageMultiplier:1)*(critical?(heroTurn?meleeCriticalMultiplier(h,weapon):1.5):1)*(critical&&!heroTurn&&!escortTarget?1-(national.criticalDamageReductionPercent??0)/100:1)*(heroTurn||escortTarget||r.kind==='bandit'?1:1-(h.monsterProtection??0)/100),effectiveArmor,random)*(heroTurn&&weapon.damageType==='thermal'&&r.halfThermalDamage?.5:1);
             const finalDamage=dealt*(weapon?.damageAfterProtection??1)*(heroTurn&&h.scientistMechanism&&mechanicalEnemy(r)?1.2:1);base+=raw;damage+=finalDamage;components.push(finalDamage);
           }
-          if(!heroTurn&&!escortTarget&&r.radiationBite){const dose=Math.max(0,random.int(10,20)-(h.radiationProtection??0));h.biteRadiation=(h.biteRadiation??0)+dose;h.maxHp=Math.max(1,h.maxHp-(h.radiationHpCost??10)*dose);hp=Math.min(hp,h.maxHp);damage=0;if(random.int(1,100)<=20)h.beetleSkip=true;note('событие отряда',{text:'Укус жука: +'+dose+' РАД.'});}
+          if(!heroTurn&&!escortTarget&&r.radiationBite){const dose=Math.max(0,random.int(7,16)-(h.radiationProtection??0));h.biteRadiation=(h.biteRadiation??0)+dose;h.maxHp=Math.max(1,h.maxHp-(h.radiationHpCost??10)*dose);hp=Math.min(hp,h.maxHp);damage=0;if(random.int(1,100)<=20)h.beetleSkip=true;note('событие отряда',{text:'Укус жука: +'+dose+' РАД.'});}
           if(!heroTurn&&!escortTarget){const before=damage;damage=incoming(reduceIncoming(damage,turn),turn);if(before!==damage)for(let i=0;i<components.length;i++)components[i]*=damage/before;}
           if(heroTurn){ratHp-=damage;saboteurFirstMeleeHit(h,saboteurState,r,weapon);if(ratHp>0&&!random.lastArmorAbsorbed&&applyKnifePoison(r,weapon,damage,random))note('яд',{turn,target:r.name??'крыса',boss:Boolean(r.boss)});}else if(escortTarget)caravan.hp=Math.max(0,caravan.hp-damage);else hurt(damage);
         }
@@ -557,6 +566,7 @@ export function expedition(config,random,{hp=config.hero.maxHp,trace=false,damag
     ({bandages,dressingKits,doctorKits,medicKits}=treatment);
     hp=result.hp;healed+=result.perkHealing??0; battles.push(result);
     if(trace) events.push({type:'бой',number:i+1,...result});
+    if(result.escaped)return {alive:true,escaped:true,hp,found,killed:0,lootSuccesses:0,loot:{},money:0,xp:0,battles,events,initialBandages,bandagesUsed,bandagesRemaining:bandages,dressingKitsRemaining:dressingKits,doctorKitsRemaining:doctorKits,medicKitsRemaining:medicKits,grenadesRemaining:grenades,molotovsRemaining:molotovs,tinGrenadesRemaining:tinGrenades,lu216GrenadesRemaining:lu216Grenades,radioactiveGrenadesRemaining:radioactiveGrenades,dynamitesRemaining:dynamites,healed};
     if(!result.won) return {alive:false,hp,found,killed,lootSuccesses:0,loot,xp:0,battles,events,initialBandages,bandagesUsed,bandagesLost:bandages,bandagesRemaining:0,healed,...(initialKits?{dressingKitsRemaining:0}:{}),doctorKitsRemaining:doctorKits,...(initialMedicKits?{medicKitsRemaining:0}:{}),...(initialGrenades?{grenadesRemaining:0}:{}),...(initialMolotovs?{molotovsRemaining:0}:{}),...(initialTinGrenades?{tinGrenadesRemaining:0}:{})};
     killed+=encounterEnemies?result.killed:1;
     if(config.hero.scientistMechanism)extraXp+=(encounterEnemies?encounterEnemies.filter(mechanicalEnemy).length:Number(mechanicalEnemy(enemy)))*(m.killXp??0)*.2;
@@ -651,7 +661,7 @@ export function zilTunnelsExpedition(config,random,options){
  const text=spiders?'Из-за дрезины выползают два кислотных паука.':bandits?'У служебного склада засада: стрелок прикрывает бандита с монтировкой.':'Тоннель пуст. Герой находит обход к складу через служебную дверь.';
  result.events.unshift({type:'поверхность',text});
  result.route=route;
- const external=random.int(2,5);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.floor(external/2):external)-(config.hero.radiationProtection??0)):0;
+ const external=random.int(2,5);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(config.hero.halveRadiation?Math.ceil(external/(2*config.hero.halveRadiation)):external)-(config.hero.radiationProtection??0)):0;
  if(bandits)result.found=2;
  if(!result.alive)return result;
  result.money=ZIL_TUNNELS.returnMoney+(bandits?250:0);
@@ -783,7 +793,7 @@ export function surfaceExpedition(config,random,{hp,bandages=0,dressingKits=0,do
   note('Всё, пора уходить.');
   break;
  }
- const alive=hp>0,external=random.int(2,location.radiationMax??3),radiation=Math.max(0,(h.halveRadiation?Math.floor(external/2):external)-h.radiationProtection);
+ const alive=hp>0,external=random.int(2,location.radiationMax??3),radiation=Math.max(0,(h.halveRadiation?Math.ceil(external/(2*h.halveRadiation)):external)-h.radiationProtection);
  if(alive&&cache){
   xp=cache.xp;money=cache.money;
   for(const [item,qty] of Object.entries(cache.loot))add(item,qty);
@@ -817,7 +827,7 @@ export function pukGrassExpedition(config,random,options){
  const enemies=Array(piercer?1:random.int(5,8)).fill(enemy);
  const mission={fixedEncounters:enemies.length,segments:1,encounterGroups:[enemies],baseXp:piercer?100:60,killXp:0,findXp:0,lootXp:0};
  const result=expedition({...config,rat:enemy,mission,loot:[]},random,options);
- result.radiation=Math.max(0,(config.hero.halveRadiation?Math.floor(radiation/2):radiation)-(config.hero.radiationProtection??0));
+ result.radiation=Math.max(0,(config.hero.halveRadiation?Math.ceil(radiation/(2*config.hero.halveRadiation)):radiation)-(config.hero.radiationProtection??0));
  result.events.unshift({type:'поверхность',text:piercer?'Под землёй прячется Пронзатель.':'На тропу выбегает стая диких крыс: '+enemies.length+'.'});
  if(!result.alive)return result;
  const lootBonus=config.hero.perception+(config.hero.perceptionCheckBonus??0)+(config.hero.lootBonus??0)+(config.hero.nationality?.lootBonus??0)-(config.hero.checkPenalty??0);

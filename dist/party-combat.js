@@ -60,6 +60,7 @@ function applyDelayedDamage(combat,hero){
  delete hero.delayedDamage;
 }
 function armorDamage(c,target,raw,type,random,piercing=false,preview=false,armorFactor=1,damageMultiplier=1){
+ if(target.hikeSlime&&type!=='thermal'&&c.manualEffect?.kind!=='grenade')return 0;
  let armor=piercing?0:type==='thermal'?(target.thermalArmor??0):(target.armor??0);
  if(!piercing&&target.firstHitArmor&&!target.paddingSpent){armor+=target.firstHitArmor;target.paddingSpent=true;say(c,target.name+': ватник слетает.');}
  let damage=damageAfterArmor(raw,armor*armorFactor,random)*damageMultiplier;if(type==='thermal'){damage*=target.thermalMultiplier??1;if(target.kolomQueen){target.armor=60;target.meltedUntil=c.round+1;}}
@@ -401,7 +402,8 @@ export function advancePartyCombat(combat,random,{maxActors=10000}={}){
    if(actor.regeneration)actor.hp=Math.min(actor.maxHp,actor.hp+actor.regeneration);
    const target=partyEnemyTarget(actor,combat.heroes,random);if(!target)continue;let distance=target.distances?.[actor.id]??0;
    if(actor.kolomQueen||actor.kolomSlime)actor.attackTurns=(actor.attackTurns??0)+1;actor.kolomSting=actor.kolomQueen&&actor.attackTurns%3===0;if(actor.kolomQueen&&combat.round>(actor.meltedUntil??0))actor.armor=100;
-   if(actor.kolomSlime&&actor.attackTurns%3===0){const dodged=random.int(1,20)+(target.agility??0)>13;if(!dodged)armorDamage(combat,target,random.int(40,80),'thermal',random);say(combat,actor.name+': радиоактивная слизь — '+(dodged?'уворот':'попадание'));}
+   if(actor.hikeAcid&&distance<=1){actor.attackTurns=(actor.attackTurns??0)+1;const fast=!actor.hikeSlime&&actor.attackTurns%2===0;for(let i=0;i<(fast?2:1)&&target.hp>0;i++)shot(combat,actor,target,{name:distance===0&&actor.hikeSlime?'Кислотный удар':'Кислотный плевок',type:'ranged',min:actor.hikeSlime&&distance===1?20:actor.damageMin,max:actor.damageMax,damageType:'thermal',accuracyBonus:-(actor.distancePenalty??15)*distance-(fast?15:0)},distance,random);}
+   else if(actor.kolomSlime&&actor.attackTurns%3===0){const dodged=random.int(1,20)+(target.agility??0)>13;if(!dodged)armorDamage(combat,target,random.int(40,80),'thermal',random);say(combat,actor.name+': радиоактивная слизь — '+(dodged?'уворот':'попадание'));}
    else if(distance>0&&!actor.rush){target.distances[actor.id]=distance-1;say(combat,actor.name+' сближается до '+(distance-1));}
    else if(distance>1){target.distances[actor.id]=distance-1;say(combat,actor.name+' сближается до '+(distance-1));}
    else{const rush=distance===1?actor.rush:null;

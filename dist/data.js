@@ -1,7 +1,8 @@
 import {applyProfessionBalance} from './profession-balance.js';
 import {roofMission} from './roof-route.js';
 export {CHANGELOG} from './changelog.js';
-export const ITEMS={
+import {HABAR_ITEMS} from './habar-items.js';
+export const ITEMS={...HABAR_ITEMS,
  chemicalSuit:{name:'Костюм химзащиты',type:'accessory',equipmentCategory:10,requiredHeroLevel:10,stack:false,value:3000,radiationProtection:4,icon:'gasmask',description:'Дополнительная защита: +4 RAD, ещё +1 за каждый плюс качества. Требует 10-й уровень героя, сочетается с бронёй.'},
  advancedChemicalSuit:{name:'Продвинутый костюм химзащиты',type:'accessory',equipmentCategory:15,requiredHeroLevel:15,stack:false,value:9000,radiationProtection:6,icon:'gasmask',description:'Дополнительная защита: +6 RAD, ещё +1 за каждый плюс качества. Требует 15-й уровень героя, сочетается с бронёй.'},
  poisonousSting:{name:'Ядовитое жало',type:'loot',stack:true,value:250,icon:'knife',description:'Трофей хитинового скорпион-паука.'},
@@ -31,7 +32,7 @@ doctorKit:{"name":"Аптечка доктора","type":"medicine","stack":true
  blueSpecialArmor:{equipmentCategory:10,"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"vestSpecial","evasionBonusCap":40,"missionTimePenaltyPercent":10,"name":"Спец. защита синих","type":"body","armorClass":"medium","armor":80,"thermalArmor":50,"ricochet":5,"accuracyPenalty":5,"value":3500},
  militaryVest:{name:"Военный Т-бронежилет",equipmentCategory:10,"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"heavyMilitary","evasionBonusCap":25,"missionTimePenaltyPercent":20,name:"Военный Т-бронежилет","type":"body","armorClass":"heavy","armor":80,"thermalArmor":45,"ricochet":10,"accuracyPenalty":10,"value":3500},
  znka:{"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"stimulant","name":"Зелёнка ZNKA","type":"stimulant","value":2000,"description":"10 применений. +3 РАД-защиты, снимает одну накопленную дозу при применении."},
- hansaAntirad:{"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"stimulant","name":"Ганзийский антирад","type":"stimulant","value":1500,"description":"10 применений. Внешняя радиация делится пополам с округлением вниз до вычета защиты."},
+ hansaAntirad:{"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"stimulant","name":"Ганзийский антирад","type":"stimulant","value":1500,"description":"10 применений. Внешняя радиация делится пополам с округлением вверх до вычета защиты."},
  strongPainkiller:{"pendingDistribution":true,"stack":false,"rarity":"rare","icon":"stimulant","name":"Сильное обезболивающее","type":"stimulant","value":1000,"description":"10 применений. +15 физической и +7 термической защиты, −5 п.п. точности."},
  lu216:{"pendingDistribution":true,"stack":true,"rarity":"rare","icon":"luGrenade","name":"Граната LU 216","type":"grenade","value":300,"min":50,"max":300,"dodgeDc":13,"damageType":"thermal","description":"Термический урон 50–300, уворот 13. Партия 5 шт."},
  dynamite:{"pendingDistribution":true,"stack":true,"rarity":"rare","icon":"dynamiteBundle","name":"Динамит","type":"grenade","value":500,"min":90,"max":200,"dodgeDc":12,"intelligenceMultiplier":20,"damageType":"thermal","description":"Термический урон 90–200 + 20 × Интеллект. Уворот 12."},
@@ -64,7 +65,7 @@ doctorKit:{"name":"Аптечка доктора","type":"medicine","stack":true
  shepherdPet:{equipmentCategory:0,"pendingDistribution":true,"name":"Пёс - Овчарка","type":"pet","stack":false,"value":3600,"description":"+4 к поиску ценного и обнаружению.","effect":{"loot":4,"detect":4},"portrait":"🐕","icon":"bag"},
  mouseVasya:{equipmentCategory:0,"pendingDistribution":true,"name":"Мышь - Вася","type":"pet","stack":false,"value":2400,"description":"+1 Восприятие.","effect":{"perception":1},"portrait":"🐁","icon":"bag"},
  piercerSpike:{name:'Шип-пронзатель',type:'resource',stack:true,value:800,rarity:'rare',icon:'bag',description:'Редкий реагент с Пронзателя.'},
- piercerKebab:{baseCharges:5,name:'Шашлык из Пронзателя',type:'stimulant',stack:false,value:1000,rarity:'rare',icon:'stimulant',description:'5 применений. На одно прохождение: +1 Силы, +5 п.п. уклонения и +10 физического поглощения.'},
+ piercerKebab:{baseCharges:10,name:'Шашлык из Пронзателя',type:'stimulant',stack:false,value:1000,rarity:'rare',icon:'stimulant',description:'10 применений. На одно прохождение: +1 Силы, +5 п.п. уклонения и +10 физического поглощения.'},
  pukGrass:{name:'Пук-трава',type:'resource',stack:true,value:200,icon:'bag',description:'Трава для исследования.'},
  machete:{equipmentCategory:0,name:'Мачете',type:'weapon',combat:'melee',min:20,max:100,stack:false,value:500,icon:"macheteBlade",description:'Оружие ближнего боя.'},
  brenTen:{equipmentCategory:5,name:'Bren Ten',type:'weapon',combat:'ranged',maxDistance:2,weaponClass:'pistol',min:30,max:170,requiredHeroLevel:5,stack:false,value:4000,rarity:'rare',icon:"brenTen"},
@@ -250,7 +251,7 @@ hardArmor:{"name":"Твёрдый","production":"science","level":11,"ingredient
 };
 export const PRODUCTIONS={melee:{name:'Цех',icon:'knife'},ranged:{name:'Стрелковое оружие',icon:'gun'},armor:{name:'Броня',icon:'jacket'},medicine:{name:'Медицина',icon:'medical'},upgrade:{name:'Оружейное дело',icon:'tool'},science:{name:'Наука',icon:'science'}};
 export const MAX_PRODUCTION_LEVEL=20;
-export const LOCATION_LEVELS={kolomTunnels:7,help:1,mission:1,patrol:2,caravan:3,technopark:4,surface:5,zilTunnels:6,surfaceShops:7,pukGrassSearch:7};
+export const LOCATION_LEVELS={kolomTunnels:8,help:1,mission:1,patrol:2,caravan:3,technopark:4,surface:5,zilTunnels:6,surfaceShops:7,pukGrassSearch:7};
 export const PRODUCTION_XP=Object.fromEntries(Array.from({length:MAX_PRODUCTION_LEVEL-1},(_,i)=>{const level=i+1;return [level,5*level*(level+1)];}));
 export function productionXpThreshold(id,level){return Object.hasOwn(PRODUCTIONS,id)&&level<MAX_PRODUCTION_LEVEL?PRODUCTION_XP[level]:undefined;}
 export const TRADE_MODIFIERS=[-15,-10,0,10,15];
@@ -264,7 +265,7 @@ export const PLANNED_LOCATIONS=[
  {id:'tunnel-patrol',name:'Патрулирование тоннелей',area:'underground',icon:'map'},
  {id:'paveletskaya-caravan',name:'С караваном на Павелецкую',area:'underground',icon:'bag'},
  {id:'technopark',name:'Исследовать Технопарк',area:'underground',icon:'station'},
- {id:'kolomenskaya-spiders',name:'Жуки тоннелей Коломенской',area:'underground',icon:'map',requiredLevel:7,unlockedBy:'kolomenskaya',unlockText:'Откроется после очищения Коломенской.'},
+ {id:'kolomenskaya-spiders',name:'Жуки тоннелей Коломенской',area:'underground',icon:'map',requiredLevel:8,unlockedBy:'kolomenskaya',unlockText:'Откроется после очищения Коломенской.'},
  {id:'station-surroundings',name:'Рыскать в окрестностях станции',area:'surface',icon:'map'},
  {id:'surface-shops',area:'surface'},
  {id:'zil-tunnels',area:'surface'}
@@ -1028,3 +1029,18 @@ for(const id of ["paoloPassport","darkCrystal","teaNotes","traderNotes","kolomen
 ITEMS.paoloArmor={...ITEMS.blueSpecialArmor,name:"Броня Пауло",rarity:"rare",rainbowBorder:true,armor:ITEMS.blueSpecialArmor.armor+10,thermalArmor:ITEMS.blueSpecialArmor.thermalArmor-7,value:Math.round(ITEMS.blueSpecialArmor.value*1.10),pendingDistribution:true,description:"Личная броня Пауло. Единственный экземпляр — трофей после победы над ним. Можно улучшать приписками и схемами."};
 
 RECIPES.condensedAccumulators={name:"Конденсированные накопители",production:"upgrade",level:13,research:"energyWeaponImprovement",ingredients:{electronicParts:2,steel:1,acid:1},cost:1000,seconds:120,xp:150,chance:65,upgrade:true,target:"ranged",energyOrFlame:true,minBonus:15,maxBonus:30,prefix:"Конденс.",valueIncreasePercent:25};
+
+ITEMS.beetleBattery.questStorage=true;ITEMS.improvedBeetleBattery.questStorage=true;
+
+Object.assign(ITEMS,{
+ scientificBook:{name:'Научная книга',type:'resource',stack:true,value:1000,icon:'bag',description:'Сохранившиеся научные знания.'},
+ valuableNotes:{name:'Ценные выкладки',type:'quest',questStorage:true,stack:true,value:2000,icon:'bag',experience:200,description:'Чтение даёт выбранному герою 200 XP с личными модификаторами, без штрафа за разницу уровней.'},
+ valuableTreatise:{name:'Ценный трактат',type:'quest',questStorage:true,stack:true,value:5000,icon:'bag',experience:500,description:'Чтение даёт выбранному герою 500 XP с личными модификаторами, без штрафа за разницу уровней.'}
+});
+Object.assign(RECIPES,{
+ valuableNotes:{name:'Ценные выкладки',production:'science',level:14,research:'classicalEducation',ingredients:{intactBook:2,rareMushrooms:2},cost:200,seconds:90,xp:100,chance:60,output:'valuableNotes',batch:true,noQuality:true},
+ valuableTreatise:{name:'Ценный трактат',production:'science',level:17,research:'advancedEducation',ingredients:{scientificBook:2,rareMushrooms:2},cost:100,seconds:180,xp:160,chance:60,output:'valuableTreatise',batch:true,noQuality:true}
+});
+
+export const GORBULYA={name:"Горбуля",hp:350,maxHp:350,flying:true,evasion:60,armor:50,thermalArmor:80,accuracy:25,stealth:5,initiative:4,attackRange:1,distancePenalty:15,damageMin:80,damageMax:190,damageType:"thermal",attackName:"Кислотный плевок",doubleStrikeEvery:2,areaDodgeBonus:3};
+LOCATION_LEVELS.southKolomenskaya=10;ITEMS.scientificBook.rarity="rare";
