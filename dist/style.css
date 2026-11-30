@@ -492,3 +492,6 @@ body.kolom-swarm-danger .modal{box-shadow:0 0 0 2px #b94436,0 0 55px #d326264f}b
 .molchun-hike-first{background:#e3bf58!important;color:#231e10!important;border-color:#f4d277!important}
 
 .perk-filter-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}.perk-filter-head>.tiny-label{margin:0}.perk-filters{margin-left:auto;flex-shrink:0}
+
+
+svg.icon.faction-icon-blue,.thermal-weapon>svg.icon.faction-icon-blue{stroke:#258dff!important;color:#258dff!important}svg.icon.faction-icon-red,.thermal-weapon>svg.icon.faction-icon-red{stroke:#ff245c!important;color:#ff245c!important}

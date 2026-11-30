@@ -3,8 +3,8 @@ import {roofMission} from './roof-route.js';
 export {CHANGELOG} from './changelog.js';
 import {HABAR_ITEMS} from './habar-items.js';
 export const ITEMS={...HABAR_ITEMS,
- chemicalSuit:{name:'Костюм химзащиты',type:'accessory',equipmentCategory:10,requiredHeroLevel:10,stack:false,value:3000,radiationProtection:4,icon:'gasmask',description:'Дополнительная защита: +4 RAD, ещё +1 за каждый плюс качества. Требует 10-й уровень героя, сочетается с бронёй.'},
- advancedChemicalSuit:{name:'Продвинутый костюм химзащиты',type:'accessory',equipmentCategory:15,requiredHeroLevel:15,stack:false,value:9000,radiationProtection:6,icon:'gasmask',description:'Дополнительная защита: +6 RAD, ещё +1 за каждый плюс качества. Требует 15-й уровень героя, сочетается с бронёй.'},
+ chemicalSuit:{name:'Костюм химзащиты',type:'accessory',equipmentCategory:10,requiredHeroLevel:10,stack:false,value:3000,radiationProtection:4,icon:'chemicalSuit',description:'Дополнительная защита: +4 RAD, ещё +1 за каждый плюс качества. Требует 10-й уровень героя, сочетается с бронёй.'},
+ advancedChemicalSuit:{name:'Продвинутый костюм химзащиты',type:'accessory',equipmentCategory:15,requiredHeroLevel:15,stack:false,value:9000,radiationProtection:6,icon:'advancedChemicalSuit',description:'Дополнительная защита: +6 RAD, ещё +1 за каждый плюс качества. Требует 15-й уровень героя, сочетается с бронёй.'},
  poisonousSting:{name:'Ядовитое жало',type:'loot',stack:true,value:250,icon:'knife',description:'Трофей хитинового скорпион-паука.'},
  fourfoldShotgun:{name:'Четырёхплет',type:'weapon',combat:'ranged',weaponClass:'shotgun',min:20,max:200,maxDistance:2,damageRolls:2,shotPenalty:10,reloadMain:true,reloadEverySlot:true,reloadCycle:2,equipmentCategory:5,requiredHeroLevel:5,value:8000,stack:false,rarity:'unique',rewardOnly:true,icon:'zauer',description:'Уникальный дробовик, 20–200 урона за попадание, дуплет −10 п.п. Магазин 4: два дуплета до перезарядки. Дистанция 0–2.'},
  radioactiveGrenade:{name:'Радиоактивная граната',type:'grenade',stack:true,value:375,min:12,max:24,dodgeDc:14,damageType:'radiation',icon:'grenade',description:'12–24 облучения минус РАД цели. Уклонение 14: половина облучения без отравления. При провале 50% пропустить следующий ход.'},
@@ -186,7 +186,7 @@ export const RECIPES={
  kevlarHeavy:{name:'Тяжёлая кевларовая броня',production:'armor',level:14,research:'kevlarHeavy',ingredients:{kevlarMaterial:4,armorPlates:4,steel:2},cost:180,seconds:140,xp:160,output:'kevlarHeavy'},
 yatagan:{"name":"Ятаган","production":"melee","level":10,"ingredients":{"steel":4,"sharpBlade":3},"cost":2420,"seconds":100,"xp":120,"output":"yatagan"},
 abzats:{"name":"Абзац","production":"ranged","level":10,"ingredients":{"steel":4,"pipe":2,"springMechanism":4},"cost":520,"seconds":100,"xp":120,"output":"abzats"},
-doctorKit:{"name":"Аптечка доктора","production":"medicine","level":10,"ingredients":{"oldMedicines":2,"dressingKit":1},"cost":100,"seconds":50,"xp":60,"output":"doctorKit","batch":true,"chance":100},
+doctorKit:{"name":"Аптечка доктора","production":"medicine","level":10,"ingredients":{"oldMedicines":2,"dressingKit":2},"cost":100,"seconds":50,"xp":60,"output":"doctorKit","batch":true,"chance":100},
 armorPiercing:{"name":"Бронебойный","production":"upgrade","level":10,"ingredients":{"steel":2,"armorPlates":1},"cost":500,"seconds":60,"xp":100,"upgrade":true,"target":"ranged","excludedWeaponClasses":["shotgun","flamethrower","crossbow"],"rejectsPiercing":true,"armorFactor":0.5,"bonus":-20,"accuracyBonus":-5,"chance":60,"prefix":"Бронебойный","valueIncreasePercent":20},
 fireproofArmor:{"name":"Огнеупорный","production":"science","level":10,"ingredients":{"hardChitinPlates":2,"acid":2,"fullLeather":2},"cost":400,"seconds":60,"xp":100,"upgrade":true,"target":"body","armorBonus":-10,"thermalArmorBonus":30,"radiationProtectionBonus":1,"chance":70,"prefix":"Огнеупорный","valueIncreasePercent":20},
 hardArmor:{"name":"Твёрдый","production":"science","level":11,"ingredients":{"armorPlates":1,"steel":1},"cost":300,"seconds":45,"xp":110,"upgrade":true,"target":"body","armorClasses":["medium","heavy"],"ricochetBonus":5,"chance":75,"prefix":"Твёрдый","valueIncreasePercent":20},
@@ -278,7 +278,7 @@ export const SURFACE={
  description:'Слыш, гляжу у тебя кишка не тонка, может на поверхность выйти хочешь? В длинные вылазки туда ходят только по двое, но если на 10 минут — можно и одному попробовать. Один фильтр защитит тебя от радиоактивной пыли на 20 минут, так что успей вовремя вернуться, и да, радиация там то 2 то 3 у входа, запасись чем-нибудь.',
  dog:{name:'Мутировавшая собака',hp:120,evasion:50,accuracy:10,damageMin:40,damageMax:70,armor:10,thermalArmor:0,stealth:1,initiative:1,attackName:'Укус'},
  tiers:[
-  {dc:8,text:'Кажется, в этом магазине ещё что-то осталось не разграбленным…',hidden:'Так, тут следы каких-то собак? Спрячусь-ка, а потом продолжим…',spotted:'Чёрт, собаки меня заметили… Ёпт, ствол где?',loot:[{item:'metalParts',chance:80},{item:'antiseptic',chance:60},{item:'strongTape',chance:20},{item:'intactBook',chance:10}]},
+  {dc:8,text:'Кажется, в этом магазине ещё что-то осталось не разграбленным…',hidden:'Так, тут следы каких-то собак? Спрячусь-ка, а потом продолжим…',spotted:'Чёрт, собаки меня заметили… Ёпт, ствол где?',loot:[{item:'metalParts',chance:80},{item:'antiseptic',chance:60},{item:'strongTape',chance:20},{item:'intactBook',chance:5}]},
   {dc:13,text:'О, кажется, вон там ещё несколько растерзанных трупов за углом… посмотрим.',hidden:'Ага, это Суслики постарались, пора валить, пока меня не заметили…',spotted:'Чёрт, это Суслики… Слышен вой одного из Стражей.',loot:[{item:'armorPlates',chance:80},{currency:'money',min:12,max:30,chance:40},{currency:'filters',min:1,max:2,chance:25},{item:'ak74',chance:5}]},
   {dc:18,text:'О! Это, кажется, схрон сталкеров. Давай-ка заглянем. Проверю на ловушки…',loot:[{currency:'money',min:15,max:30,chance:60},{currency:'filters',min:1,max:2,chance:40},{item:'medicKit',chance:20},{item:'radiationCloak',chance:5}]}
  ]
@@ -1009,7 +1009,7 @@ export const SURFACE_SHOPS={
   {dc:13,text:'У витрин хозяйничают мародёры.',hidden:'Герой обходит мародёров через служебный вход.',spotted:'Двое мародёров перекрывают проход.',loot:[]},
   {dc:18,text:'За дверью подсобки может быть растяжка.',loot:[]}
  ],
- bonusLoot:[{item:'electronicParts',chance:35},{item:'intactBook',chance:10},{item:'oldMedicines',chance:5}],
+ bonusLoot:[{item:'electronicParts',chance:35},{item:'intactBook',chance:5},{item:'oldMedicines',chance:5}],
  caches:[
   {rollMax:40,name:'Продуктовый',xp:45,money:550,loot:{metalParts:2,strongTape:1}},
   {rollMax:80,name:'Хозяйственный',xp:55,money:500,loot:{armorPlates:2,metalParts:1}},
@@ -1044,3 +1044,8 @@ Object.assign(RECIPES,{
 
 export const GORBULYA={name:"Горбуля",hp:350,maxHp:350,flying:true,evasion:60,armor:50,thermalArmor:80,accuracy:25,stealth:5,initiative:4,attackRange:1,distancePenalty:15,damageMin:80,damageMax:190,damageType:"thermal",attackName:"Кислотный плевок",doubleStrikeEvery:2,areaDodgeBonus:3};
 LOCATION_LEVELS.southKolomenskaya=10;ITEMS.scientificBook.rarity="rare";
+
+for(const id of ["laserPistol","laserRifle","heavyLaser","grassGum","znka","hansaAntirad","strongPainkiller","piercerKebab","cardioStimulator","combatStimulator","kevlarLight","kevlarMedium","kevlarHeavy","yatagan","poisonKnife","kaBar","knife","airForceJacket","pilotJacket","blueSpecialArmor","paoloArmor","ak47","ak74","fourfoldShotgun","zauerM","metalMediumArmor","workshopHeavyArmor","radiationCloak"])ITEMS[id].icon=id;
+
+ITEMS.paoloArmor.faction="blue";ITEMS.blueSpecialArmor.faction="blue";
+ITEMS.redSpecialKalash={name:"АК Красных",type:"weapon",combat:"ranged",weaponClass:"automatic",stack:false,icon:"redSpecialKalash",faction:"red",pendingDistribution:true,equipmentCategory:10,min:20,max:200,shots:8,shotPenalty:25,maxDistance:3,damageType:"physical",value:6000,accuracyBonus:-5,armorFactor:0.5,builtInUpgrades:[{recipe:"armorPiercing"}],description:"Фракционный автомат Красных. Физический урон 20–200 за попадание, очередь 8 пуль, −25 п.п. точности. Дистанции 0–3. Магазин 30 патронов в JRPG. Встроенное улучшение «Бронебойный»: игнорирует половину поглощения, −5 п.п. точности; штраф урона уже учтён. Занимает одно место улучшений."};

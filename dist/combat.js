@@ -618,6 +618,7 @@ function searchRouteLoot(hero,random,finds,loot,events,trace){
  let money=0;
  for(const {dc,id,min,max} of finds){
   if(total<=dc)continue;
+  if(id==='intactBook'&&random.int(1,100)>50)continue;
   const qty=min==null?1:random.int(min,max);
   if(id){loot[id]=(loot[id]??0)+qty;drops.push(ITEMS[id].name+' ×'+qty);}
   else {money+=qty*10;drops.push(qty+' А');}

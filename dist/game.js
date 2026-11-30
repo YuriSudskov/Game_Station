@@ -406,7 +406,11 @@ export function prepareMerchantOffers(state,id,random=Math.random){
  const buyBudget=merchantBuyBudget(state,id);
  const buyCount=id==='molchun'?5:id==='duren'?3:merchantOfferCount(level);
  const pikiStockSignature=id==='pikiSix'?JSON.stringify(state.inventory):null;
- if(v.role==='buyer'&&v.offers?.some(offer=>!(ITEMS[offer.item]?.value>0)))v.offers=null;
+ if(v.role==='buyer'&&Array.isArray(v.offers)){
+  let changed=false;
+  v.offers=v.offers.filter(offer=>{const row=state.inventory.find(row=>row.uid===offer.inventoryUid&&row.item===offer.item);if(!row||row.qty<=0||!(ITEMS[offer.item]?.value>0)){changed=true;return false;}if(row.qty<offer.qty){offer.qty=row.qty;changed=true;}return true;});
+  return changed;
+ }
  // Offers stay fixed for the entire visit, including while the player negotiates.
  if(v.offers!==null)return false;
  if(v.role==='seller'){
@@ -687,7 +691,7 @@ export function itemTier(row){return Math.min(3,(row?.upgrades??[]).length);}
 export function itemUpgradeLimit(row){return Math.min(ITEMS[row?.item]?.upgradeLimit??3,itemQuality(row)>=1?3:2);}
 const replacedRecipes=r=>Array.isArray(r?.replaces)?r.replaces:r?.replaces?[r.replaces]:[];
 export function canUpgrade(row,recipeId){
- const recipe=RECIPES[recipeId],upgrades=row?.upgrades??[];
+ const recipe=RECIPES[recipeId],upgrades=[...(row?.upgrades??[]),...(ITEMS[row?.item]?.builtInUpgrades??[])];
  if(recipe?.raisesQuality)return ITEMS[row?.item]?.type===recipe.target&&itemQuality(row)<5;
  const replacing=upgrades.some(upgrade=>replacedRecipes(recipe).includes(upgrade.recipe));
  return Boolean(row&&recipe?.upgrade
@@ -973,7 +977,7 @@ c.hero.thermalArmor+=(h.nationalityBonuses?.thermalArmor??0)+(h.hobby?.option===
    min:out.min+(u.minBonus??0),max:out.max+(u.maxBonus??0),
    bonus:out.bonus+(u.bonus??0),accuracyBonus:out.accuracyBonus+(u.accuracyBonus??0)
   }),{min:(details?.legacyWeaponMin??range.min)+10*itemQuality(details),max:range.max+10*itemQuality(details),bonus:familiarity,lcuAccuracy:upgrades.filter(u=>u.recipe==='lcu').reduce((sum,u)=>sum+(u.accuracyBonus??0),0),accuracyBonus:(ITEMS[item].accuracyBonus??0)+4*itemQuality(details)+heavyAccuracy});
- return {origin:details?.origin??'unknown',item,name:itemName({item,...details}),type:combat,weaponClass,secondaryWeaponClass,piercing,maxDistance,strengthMultiplier,damageType,distancePenalty,shots,damageRolls,flame,shotPenalty,jamChance,usesHeavyAmmo,reloadMain,reloadEverySlot,closeAccuracyBonus,reloadCycle:ITEMS[item].reloadCycle,requiresBeetleBattery:ITEMS[item].requiresBeetleBattery,poison:ITEMS[item].poison||upgrades.some(u=>RECIPES[u.recipe]?.poisonChance),poisonChance:ITEMS[item].poison?20:Math.max(0,...upgrades.map(u=>RECIPES[u.recipe]?.poisonChance??0)),criticalBonus:ITEMS[item].criticalBonus??0,armorFactor:upgrades.reduce((factor,u)=>factor*(u.armorFactor??1),1),blocksAimedShots:upgrades.some(u=>u.blocksAimedShots??((RECIPES[u.recipe]?.otherRanged&&weaponClass!=='shotgun'&&secondaryWeaponClass!=='shotgun')?RECIPES[u.recipe].otherRanged.blocksAimedShots:RECIPES[u.recipe]?.blocksAimedShots)),...bonuses(combat,{min,max}),
+ return {origin:details?.origin??'unknown',item,name:itemName({item,...details}),type:combat,weaponClass,secondaryWeaponClass,piercing,maxDistance,strengthMultiplier,damageType,distancePenalty,shots,damageRolls,flame,shotPenalty,jamChance,usesHeavyAmmo,reloadMain,reloadEverySlot,closeAccuracyBonus,reloadCycle:ITEMS[item].reloadCycle,requiresBeetleBattery:ITEMS[item].requiresBeetleBattery,poison:ITEMS[item].poison||upgrades.some(u=>RECIPES[u.recipe]?.poisonChance),poisonChance:ITEMS[item].poison?20:Math.max(0,...upgrades.map(u=>RECIPES[u.recipe]?.poisonChance??0)),criticalBonus:ITEMS[item].criticalBonus??0,armorFactor:upgrades.reduce((factor,u)=>factor*(u.armorFactor??1),ITEMS[item].armorFactor??1),blocksAimedShots:upgrades.some(u=>u.blocksAimedShots??((RECIPES[u.recipe]?.otherRanged&&weaponClass!=='shotgun'&&secondaryWeaponClass!=='shotgun')?RECIPES[u.recipe].otherRanged.blocksAimedShots:RECIPES[u.recipe]?.blocksAimedShots)),...bonuses(combat,{min,max}),
   bayonet:bayonet?{item,type:'melee',isBayonet:true,...bonuses('melee',bayonet)}:null};
 };
  c.hero.id=h.id;c.hero.name=h.name;c.hero.accuracy-=5*(h.poisonDoses??0);c.hero.evasion-=5*(h.poisonDoses??0);c.hero.radiation=h.radiation??0;
@@ -1232,7 +1236,7 @@ function createRun(s,hero,kind,at,seed,allowSpecial,baseConfig){
   const external=random.int(6,10);result.locationRadiation=external;result.radiation=result.alive?Math.max(0,(baseConfig.hero.halveRadiation?Math.ceil(external/(2*baseConfig.hero.halveRadiation)):external)-(baseConfig.hero.radiationProtection??0)):0;
   result.events.unshift({type:'поверхность',text:'На юг от Коломенской: '+enemy.name+' ×'+count+'.'});
   if(result.alive&&!result.escaped){for(const find of [{item:'metalParts',dc:12,min:3,max:5},{item:'electronicParts',dc:16,min:2,max:3},{item:'steel',dc:20,min:1,max:2}]){const check=perceptionCheck(baseConfig.hero,random,baseConfig.hero.perception+(baseConfig.hero.perceptionCheckBonus??0)+(baseConfig.hero.lootBonus??0)-(baseConfig.hero.checkPenalty??0),find.dc,{events:result.events});const qty=check.success?random.int(find.min,find.max):0;if(qty)result.loot[find.item]=(result.loot[find.item]??0)+qty;result.events.push({type:'поиск добычи',...check,dc:find.dc,drops:qty?[{id:find.item,qty}]:[]});}
-   for(const [item,chance,max]of [['oldMedicines',15,1],['acid',25,2],['armorPlates',25,2],['intactBook',8,1],['scientificBook',3,1]])if(random.int(1,100)<=chance)result.loot[item]=(result.loot[item]??0)+random.int(1,max);
+   for(const [item,chance,max]of [['oldMedicines',15,1],['acid',25,2],['armorPlates',25,2],['intactBook',4,1],['scientificBook',3,1]])if(random.int(1,100)<=chance)result.loot[item]=(result.loot[item]??0)+random.int(1,max);
    if(random.int(1,100)<=5){const item=random.int(1,100)<=60?'weaponUpgradePlan':'armorUpgradePlan';result.loot[item]=(result.loot[item]??0)+1;}
   }
   return {kind,seed,startedAt:at,endsAt:at+duration(150000),result};
@@ -1806,7 +1810,7 @@ export function visit(s,now=Date.now(),random=Math.random){let changed=advanceQu
    if(merchant!=='molchun')purchaseMerchantShekels(s,npc,random);
    changed=true;
   }
-  if(npc.visit&&prepareMerchantOffers(s,merchant,random))changed=true;
+  if(npc.visit&&(npc.visit.role==='seller'||Array.isArray(npc.visit.offers))&&prepareMerchantOffers(s,merchant,random))changed=true;
  }
  return changed;}
 export function openYuras(s,now=Date.now(),random=Math.random,merchant='yuras'){visit(s,now,random);const v=Object.hasOwn(MERCHANTS,merchant)?s[merchant]?.visit:null;requireThat(v&&!s[merchant].banned,'Торговец ещё в пути.');if(merchant==='yuras'&&s[merchant].level>=MAX_MERCHANT_LEVEL&&!v.giftClaimed){v.giftClaimed=true;v.giftAmount=(30+Math.floor(random()*71))*10;s.money+=v.giftAmount;addHistory(s,`Подарок Юрася: +${v.giftAmount/10} A. «Вот держи, друган, твоя доля за помощь».`,now);}if(merchant==='vasek'&&s[merchant].level>=MAX_MERCHANT_LEVEL&&!v.giftClaimed){receive(s,[{item:'rareMushrooms',qty:1}]);v.giftClaimed=true;v.giftItem='rareMushrooms';v.giftQty=1;addHistory(s,'Подарок Васька: редкий подземный гриб.',now);}prepareMerchantOffers(s,merchant,random);return v;}
