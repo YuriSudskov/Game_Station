@@ -1,11 +1,19 @@
+import {renderRemains} from './hike-remains.js';
+import {renderTrap} from './hike-trap.js';
+import {commitDeparture,recoverDeparture} from './hike-storage.js';
+const gameMode=new URLSearchParams(location.search).has('game');
+recoverDeparture(localStorage);
 import {rescueCost,rescue} from './hike-shelter.js';
+import {hikeDeparture,hikeSettlement} from './game.js';
+import {prepareHikeAmmo,unloadHikeAmmo,recordHikeDeaths} from './hike-lifecycle.js';
+import {gravePanel,returnPanel} from './hike-return-ui.js';
 import {startGuardBattle} from './hike-encounters.js';
 import {buildingOffset} from './hike-building-layout.js';
 import {shipHabar,friendlyMetro} from './hike-habar-transfer.js';
 import {renderHikeInventory} from './hike-inventory.js';
 import {stalkerAction,renderStalkers} from './hike-stalkers.js';
 import {takeBuildingLoot,takeAllBuildingLoot,actualCargo} from './hike-building-search.js';
-import {slotCount} from './hike-preparation.js';
+import {slotCount,groupCapacity} from './hike-preparation.js';
 import {prepareUniqueSites} from './hike-unique-sites.js';
 import {buildingInfo,migrateBuildings} from './hike-buildings.js';
 import {TEST_DEPARTURE_MINUTES,searchBuilding} from './hike-map-model.js';
@@ -33,6 +41,7 @@ let planned=[],walking=false;
 state=prepareUniqueSites(state);save();
 let popup=state.rest?{kind:'shelter'}:null,selectedHero=0,searching=false;
 state.hikeRunId??=crypto.randomUUID();save();
+const home=document.createElement('a');home.href='./index.html';home.textContent='Вернуться на станцию';home.className='button';$('reset').parentElement.append(home);
 state.spentFilters??=Math.max(0,(state.cargo??[]).filter(r=>r.item==='$filters').reduce((n,r)=>n+r.qty,0)-(state.filters??0));
 function returnFilterReserve(){
   if(!state.reserveFilters)return 0;
@@ -44,15 +53,21 @@ function showPreparation(fresh){
   state.preparing=true;save();
   planned=[];popup=null;showRoute();document.body.classList.add('preparing');const root=$('preparation');root.hidden=false;
   let source;
+  if(gameMode&&(!state.linked||state.ended))fresh=JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null');
   try{const raw=fresh??JSON.parse(localStorage.getItem('station-hike-source-v1')??'null');source=raw?.copiedAt?raw:copySource(raw??JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null'));localStorage.setItem('station-hike-source-v1',JSON.stringify(source));}
   catch(e){root.replaceChildren();const p=document.createElement('p');p.textContent=e.message;root.append(p);const file=document.createElement('input');file.type='file';file.accept='.json';file.setAttribute('aria-label','Импортировать JSON-сохранение');file.onchange=async()=>{try{showPreparation(JSON.parse(await file.files[0].text()));}catch(error){p.textContent=error.message;}};root.append(file);return;}
+  if(state.ended&&state.linked&&!state.failed&&!state.barricaded){const current=JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null');if(current){source=copySource(current);source.ammo=current.money??0;localStorage.setItem('station-hike-source-v1',JSON.stringify(source));}}
   let draft;try{draft=JSON.parse(localStorage.getItem('station-hike-preparation-draft-v1'));}catch{}
   const blockedIds=new Set((state.strandedGroups??[]).flatMap(g=>g.heroes.map(h=>h.id)));source={...source,heroes:source.heroes.map(h=>(state.rescuedHeroes??[]).find(r=>r.id===h.id)??h).filter(h=>!blockedIds.has(h.id)&&!(h.adventureCooldownUntil>Date.now()))};
   mountPreparation(root,{source,previousDraft:draft,
     onRefresh:raw=>{try{const next=copySource(raw?.heroes?raw:JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null'));localStorage.removeItem('station-hike-preparation-draft-v1');showPreparation(next);}catch(e){root.append(Object.assign(document.createElement('p'),{textContent:e.message}));}},
     onAmmoChange:qty=>{source.ammo=qty;localStorage.setItem('station-hike-source-v1',JSON.stringify(source));showPreparation(source);},
-    onStart:loadout=>{state=logAction(prepareTravel(prepareFindings(reveal({...state,...loadout,hikeRunId:crypto.randomUUID(),habarShipments:0,spentFilters:0,repairedFilters:0,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,pending:[],rest:null,selectedShelter:null,shelterSearch:[],barricaded:false,ended:false,failed:false,prepared:true,preparing:false,weatherIndex:null,weatherCheckedMinute:null,journal:[]}))),'Вышли из Автозаводской. Начали поход.');state=initializeWeather(state);root.hidden=true;document.body.classList.remove('preparing');save();render();recenter();}
+    onStart:loadout=>{const runId=crypto.randomUUID(),trial=!gameMode&&Boolean(state.failed||state.trialMode);let party=structuredClone(loadout);if(trial)for(const h of party.heroes){h.id='trial-'+runId+'-'+h.id;h.job=null;h.dead=false;}
+      let next=logAction(prepareTravel(prepareFindings(reveal({...state,...party,departureHeroes:structuredClone(party.heroes),money:0,recoveredBodies:[],hikeRunId:runId,trialMode:trial,linked:false,settled:false,settlementError:null,habarShipments:0,spentFilters:0,repairedFilters:0,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,pending:[],rest:null,selectedShelter:null,shelterSearch:[],barricaded:false,ended:false,failed:false,prepared:true,preparing:false,weatherIndex:null,weatherCheckedMinute:null,journal:[]}))),'Вышли из Автозаводской. Начали поход.');
+      const raw=localStorage.getItem(MAIN_SAVE_KEY);if(!trial&&raw){const original=JSON.parse(raw),main=hikeDeparture(original,loadout,runId);next.heroes=loadout.heroes.map(member=>({...structuredClone(original.heroes.find(h=>h.id===member.id)),job:null}));next.departureHeroes=structuredClone(next.heroes);next.capacity=groupCapacity(next.heroes);if(slotCount(next.cargo)>next.capacity)throw Error('Изменились параметры героев: сумка переполнена.');next.linked=true;}else next.trialMode=true;
+      next=initializeWeather(prepareHikeAmmo(next));if(next.linked)commitDeparture(localStorage,next,loadout);state=next;root.hidden=true;document.body.classList.remove('preparing');save();render();recenter();}
   });
+  if(state.linked&&!state.ended){const resume=document.createElement('button');resume.textContent='Продолжить текущий поход';resume.onclick=()=>{state.preparing=false;root.hidden=true;document.body.classList.remove('preparing');save();render();recenter();};root.prepend(resume);}
 }
 const nodes=new Map(),tiles=new Map();
 function element(tag,attrs){const e=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,v);return e;}
@@ -64,6 +79,7 @@ function renderFindings(){
   function button(label,handler,parent=panel){const b=document.createElement('button');b.textContent=label;b.disabled=walking||searching;b.onclick=handler;parent.append(b);return b;}
   function open(kind){popup={kind};renderFindings();}
   button('Инвентарь',()=>open('inventory'),actions);
+  if(!event&&!state.ended&&(state.graves??[]).some(g=>g.cell===key(state.q,state.r)))button('Тела и вещи погибшего отряда',()=>open('graves'),actions);
   if(!event&&!state.rest&&!state.ended)button('Сталкеры',()=>open('stalkers'),actions);
   if(!event&&!state.ended&&state.strandedGroups?.some(g=>g.cell===key(state.q,state.r))){const cost=rescueCost(state);button('Спасти отряд · фильтры '+(cost??'путь не найден'),()=>{if(rescue(state)){popup=null;save();render();recenter();}},actions);}
   if(!event&&!state.ended){
@@ -71,12 +87,14 @@ function renderFindings(){
     if(state.rest||state.shelters?.[key(state.q,state.r)]||isNight(state)||minute>=1080)button(state.rest?'Продолжить отдых':'Искать укрытие',()=>open('shelter'),actions);
     if(!isNight(state)){
       const building=state.buildings?.[key(state.q,state.r)];if(building)button(`${buildingInfo(building.id).name} · ${building.remaining}/${building.total}`,()=>open('building'),actions);
-      if(METRO.some(s=>distance(state,s)===0)){const exit=button('Спуститься в метро',()=>{state=logAction(finishHike(state),'Спустились в метро. Поход завершён.');planned=[];showRoute();save();popup={kind:'ended'};render();},actions);if(friendlyMetro(state))exit.classList.add('hike-end-button');}
+      if(friendlyMetro(state)){const exit=button('Спуститься в метро',()=>{state=logAction(finishHike(state),'Спустились в метро. Поход завершён.');planned=[];showRoute();save();popup={kind:'ended'};render();},actions);exit.classList.add('hike-end-button');}
       if(friendlyMetro(state))button('Скинуть хабар · 20 мин',()=>{try{const main=JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)??'null');if(!main?.inventory)throw Error('Основное сохранение не найдено.');const result=shipHabar(state,main);localStorage.setItem(MAIN_SAVE_KEY,JSON.stringify(result.main));state=logAction(result.state,`Передали на станцию хабар: ${result.count} шт.`);save();render();}catch(e){popup={kind:'result',text:e.message};renderFindings();}},actions);
     }
   }
-  if(state.ended)button('Новый поход',()=>showPreparation(),actions);
-  if(event?.type==='guard'){
+  if(state.ended){button('Итоги похода',()=>open('ended'),actions);button(state.failed?'Новый пробный поход':'Новый поход',()=>showPreparation(),actions);}
+  if(event?.type==='remains'){renderRemains({state,panel,save,render});
+  }else if(event?.type==='trap'){renderTrap({state,panel,save,render});
+  }else if(event?.type==='guard'){
     renderGuard({state,panel,save,render,retreat:()=>{const target=state.previousCell;if(!target)return;const next=move({...state,pending:[]},target);state=logAction(next,'Отступили от Стража на предыдущую клетку.');popup=null;planned=[];}});
   }else if(event?.type==='building'){
     const b=state.buildings[event.cell],info=buildingInfo(b.id);text('Нашли: '+info.name);buildingImage(info);text('Доступно поисков: '+b.remaining+' · по 40 минут.');
@@ -116,7 +134,8 @@ function renderFindings(){
       });else text(isNight(state)?'Ночью поиск недоступен.':'Все доступные места осмотрены.');}
     }
     else if(popup.kind==='shelter')shelterPanel({state,panel,save,render});
-    else if(popup.kind==='ended')text('Поход завершён. Группа спустилась в метро.');
+    else if(popup.kind==='graves')gravePanel(state,panel,save,render);
+    else if(popup.kind==='ended')returnPanel(state,panel);
     else text(popup.text);
     if(!state.rest)button(popup.kind==='building'?'Покинуть здание':'Закрыть',()=>{popup=null;renderFindings();});
   }
@@ -167,7 +186,7 @@ function render(){
   $('map').classList.toggle('low-filters',lowFilters);$('map').classList.toggle('radiation-warning',irradiated.length>0);
   $('return-warning').hidden=!lowFilters;
   $('radiation-warning').hidden=!irradiated.length;$('radiation-warning').textContent=irradiated.length?`Радиация превышает защиту: ${irradiated.map(h=>h.name).join(', ')}`:'';
-  $('position').textContent=`${state.q===0&&state.r===0?'Автозаводская':`Клетка ${state.q}, ${state.r}`} · РАД ${radiation}`;
+  $('position').textContent=`${state.q===0&&state.r===0?'Автозаводская':`Клетка ${state.q}, ${state.r}`} · сложность ${state.cellLevels?.[key(state.q,state.r)]??1} · РАД ${radiation}`;
   const explored=new Set(state.explored),seen=new Set(state.seen);$('terrain-labels').replaceChildren();
   for(const c of cells){
     const id=key(c.q,c.r),node=nodes.get(id),near=distance(state,c)===1,terrain=terrainAt(c),visible=seen.has(id)||explored.has(id);
@@ -182,6 +201,7 @@ function render(){
     const label=element('text',{x:p.x,y:p.y+175,'text-anchor':'middle','font-size':88,'font-weight':650,fill:'#fff1b8',stroke:'#102019','stroke-width':32,'paint-order':'stroke',class:'map-building-name'});label.textContent=info.name;$('terrain-labels').append(label);
   }
   for(const [id,shelter] of Object.entries(state.shelters??{})){const [q,r]=id.split(',').map(Number),p=center({q,r});if(!seen.has(id)&&!explored.has(id))continue;const img=element('image',{href:shelter.unique?'hike-building-icons/bunker42.svg':'hike-building-icons/shelter-camp.svg',x:p.x-130,y:p.y-130,width:260,height:230,'pointer-events':'none'});$('terrain-labels').append(img);const label=element('text',{x:p.x,y:p.y+170,'text-anchor':'middle','font-size':80,fill:'#e0dda9',stroke:'#17241e','stroke-width':15,'paint-order':'stroke'});label.textContent=shelter.name??'Укрытие';$('terrain-labels').append(label);}
+  for(const grave of state.graves??[]){const [q,r]=grave.cell.split(',').map(Number),p=center({q,r}),label=element('text',{x:p.x,y:p.y+260,'text-anchor':'middle','font-size':82,fill:'#f0caa7',stroke:'#18241c','stroke-width':20,'paint-order':'stroke'});label.textContent='† Тела и вещи';$('terrain-labels').append(label);}
   $('marker').setAttribute('transform',markerTransform(center(state)));renderFindings();
 }
 // Web Mercator raster tiles, locally scaled to real ground metres at the station.
@@ -190,7 +210,7 @@ const originX=(ORIGIN.lon+180)/360*n*256,originY=(1-Math.asinh(Math.tan(lat))/Ma
 const metresPerPixel=Math.cos(lat)*2*Math.PI*6378137/(n*256)*MAP_UNITS_PER_METRE;
 function draw(){ $('world').setAttribute('transform',`translate(${width/2-offset.x*scale},${height/2-offset.y*scale}) scale(${scale})`);const left=(offset.x-width/2/scale)/metresPerPixel+originX,right=(offset.x+width/2/scale)/metresPerPixel+originX,top=(offset.y-height/2/scale)/metresPerPixel+originY,bottom=(offset.y+height/2/scale)/metresPerPixel+originY;const visible=new Set();for(let x=Math.floor(left/256);x<=Math.floor(right/256);x++)for(let y=Math.floor(top/256);y<=Math.floor(bottom/256);y++){const k=`${x},${y}`;visible.add(k);if(tiles.has(k))continue;const img=element('image',{x:(x*256-originX)*metresPerPixel,y:(y*256-originY)*metresPerPixel,width:256*metresPerPixel+.1,height:256*metresPerPixel+.1,href:`https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`});img.addEventListener('error',()=>{$('tile-error').hidden=false;});tiles.set(k,img);$('tiles').append(img);}for(const[k,img]of tiles)if(!visible.has(k)){img.remove();tiles.delete(k);}}
 function recenter(){offset=center(state);draw();}
-function save(){if(state.ended)for(const b of Object.values(state.buildings??{})){delete b.ground;delete b.lastSearch;}try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
+function save(){recordHikeDeaths(state);localStorage.setItem(storage,JSON.stringify(state));if(state.ended){for(const b of Object.values(state.buildings??{})){delete b.ground;delete b.lastSearch;}if(!state.settled){try{if(state.linked){const trip=state.failed||state.barricaded?structuredClone(state):unloadHikeAmmo(state),main=hikeSettlement(JSON.parse(localStorage.getItem(MAIN_SAVE_KEY)),trip);localStorage.setItem(MAIN_SAVE_KEY,JSON.stringify(main));}state.settled=true;state.settlementError=null;}catch(e){state.settlementError=e.message;}}}try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
 const markerTransform=p=>`translate(${p.x+245},${p.y+90}) scale(.6)`;
 function showRoute(){
   $('route').replaceChildren();
@@ -210,7 +230,7 @@ async function travel(){
       const from=center(state),to=center(target),started=performance.now();
       $('hint').textContent=`В пути · осталось клеток: ${planned.length}`;
       await new Promise(resolve=>{function frame(now){const t=Math.min(1,(now-started)/700);$('marker').setAttribute('transform',markerTransform({x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t}));if(t<1)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);});
-      const next=move(state,target);if(next===state)break;state=next.ended?next:checkFindings(next);planned.shift();const finding=state.pending[0],terrain=terrainAt(state);state=logAction(state,state.failed?'Группа погибла без фильтров.':finding?.type==='building'?'Обнаружили здание.':finding?.type==='remains'?'Мы нашли свежие останки растерзанного сталкера.':terrain.bridge?'Вышли на полуразрушенный мост.':isNight(state)?'Продолжили путь в темноте. Разведка невозможна.':'Вокруг одни развалины. Ничего не нашли.');save();render();showRoute();if(state.pending.length||state.ended)break;
+      const next=move(state,target);if(next===state)break;state=next.ended?next:checkFindings(next);planned.shift();const finding=state.pending[0],terrain=terrainAt(state);state=logAction(state,state.failed?'Группа погибла без фильтров.':finding?.type==='building'?'Обнаружили здание.':finding?.type==='remains'?'Мы нашли свежие останки растерзанного сталкера.':finding?.type==='trap'?'Заметили подозрительную растяжку среди развалин.':terrain.bridge?'Вышли на полуразрушенный мост.':isNight(state)?'Продолжили путь в темноте. Разведка невозможна.':'Вокруг одни развалины. Ничего не нашли.');save();render();showRoute();if(state.pending.length||state.ended)break;
     }
     $('hint').textContent=state.pending.length?'Найдена находка. Выберите действие, чтобы продолжить.':`Прибыли · ${travelClock(state).time}. Выберите следующую цель.`;
   }finally{walking=false;planned=[];$('reset').disabled=false;showRoute();renderFindings();}
@@ -232,7 +252,7 @@ $('canvas').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.pr
 $('center').onclick=recenter;$('reset').onclick=()=>{if(walking||state.pending.length)return;showPreparation();};
 new ResizeObserver(()=>{width=$('map').clientWidth;height=$('map').clientHeight;scale=width/(7*Math.sqrt(3)*415+80);draw();}).observe($('map'));
 render();offset=center(state);
-if(!state.prepared||state.preparing)showPreparation();
+if(!state.prepared||state.preparing||(gameMode&&!state.linked))showPreparation();
 
 
 

@@ -1,3 +1,5 @@
+import {searchBattleBodies,takeBattleLoot} from './hike-battle-loot.js';
+import {itemName} from './game.js';
 import {beginGuard,guardChoice,battleAction,continueBattle,healEncounter,startGuardBattle,skill} from './hike-encounters.js';
 import {manualBattleBody,manualFieldPrefs,healingSupplies} from './kolom-jrpg.js';
 import {playKolomFrames} from './kolom-jrpg-animation.js';
@@ -39,8 +41,8 @@ export function renderGuard({state:s,panel,save,render,retreat}){
   if(e.night){const details=document.createElement('details'),title=document.createElement('summary');title.textContent='Срабатывание ловушек';details.append(title);for(const row of b.events.filter(row=>['ловушка укрытия','взрыв ловушки'].includes(row.type))){const p=document.createElement('p');p.textContent=row.text;details.append(p);}if(details.childNodes.length>1)panel.append(details);}
  }else{
   text(e.phase==='done'?'Прошли незамеченными.':'Бой завершён. Можно лечиться и продолжить путь.');
-  if(e.combat?.status==='victory')button('Обыскать трупы',()=>{e.searched=true;});
-  if(e.searched)text('Трофеи этой встречи — Скоро.');
+  if(e.combat?.status==='victory'&&!e.searched)button('Обыскать трупы',()=>searchBattleBodies(s));
+  if(e.searched){text('Трупы обысканы. Повторный обыск недоступен.');if(e.ground?.some(r=>r.qty>0)){for(const [i,row]of e.ground.entries())if(row.qty>0)button(itemName(row)+' ×'+row.qty,()=>takeBattleLoot(s,i));button('Взять всё, что помещается',()=>takeBattleLoot(s));}else text('Больше ничего не найдено.');}
   for(const h of s.heroes.filter(h=>h.hp>0&&!h.dead))for(const [item,field]of Object.entries(healingSupplies))if(h[field]>0)button(`${h.name} · ${ITEMS[item].name} ×${h[field]}`,()=>healEncounter(s,h.id,item));
   button(e.night?'Продолжить ночлег':'Продолжить путь',finish);
  }

@@ -3440,3 +3440,17 @@ export function receiveHikeHabar(state,entries,receipt){
  for(const row of entries){if(ITEMS[row.item]?.type!=='habar'||!Number.isInteger(row.qty)||row.qty<1)throw Error('Некорректный хабар.');addToInventory(s.inventory,row.item,row.qty,row);}
  s.hikeHabarReceipts[receipt]=true;return s;
 }
+
+export function hikeDeparture(main,loadout,runId){
+ const s=structuredClone(main);s.hikeTransactions??={};if(s.hikeTransactions[runId])return s;
+ if(s.heroes.some(h=>h.job?.kind==='hike'&&h.job.runId!==runId))throw Error('Сначала завершите активный поход.');for(const member of loadout.heroes){const h=s.heroes.find(h=>h.id===member.id);if(!h||h.dead||h.job||(h.adventureCooldownUntil??0)>Date.now())throw Error('Герой недоступен для выхода или ещё отдыхает.');h.job={kind:'hike',runId};}
+ if((s.filters??0)<loadout.filters||(s.money??0)<loadout.ammo)throw Error('На станции не хватает фильтров или патронов.');s.filters-=loadout.filters;s.money-=loadout.ammo;
+ for(const row of loadout.cargo.filter(r=>!r.item.startsWith('$'))){let left=row.qty;for(const r of s.inventory){if(r.item!==row.item||(r.quality??0)!==(row.quality??0)||JSON.stringify(r.upgrades??[])!==JSON.stringify(row.upgrades??[]))continue;const n=Math.min(left,r.qty);r.qty-=n;left-=n;}if(left)throw Error('Предметы на станции изменились.');}s.inventory=s.inventory.filter(r=>r.qty>0);s.hikeTransactions[runId]={started:true};s.hero=s.heroes.find(h=>h.id===s.selectedHeroId)??s.hero;return s;
+}
+export function hikeSettlement(main,trip){
+ trip=structuredClone(trip);
+ const s=structuredClone(main);s.hikeTransactions??={};const receipt=s.hikeTransactions[trip.hikeRunId];if(!receipt?.started)throw Error('Для этого похода нет записи о выходе.');if(receipt.finished)return s;
+ if(!trip.failed&&!trip.barricaded){for(const member of trip.heroes)for(const [item,field] of Object.entries({bandage:'bandages',dressingKit:'dressingKits',medicKit:'medicKits',doctorKit:'doctorKits',pipeGrenade:'grenades',molotov:'molotovs',tinGrenade:'tinGrenades',lu216:'lu216Grenades',dynamite:'dynamites',radioactiveGrenade:'radioactiveGrenades'}))if(member[field]>0){addToInventory(s.inventory,item,member[field],{});member[field]=0;}for(const row of trip.cargo??[])if(!row.item.startsWith('$'))addToInventory(s.inventory,row.item,row.qty,row);s.filters=(s.filters??0)+(trip.filters??0);s.money=(s.money??0)+(trip.ammo??0)+(trip.money??0);}
+ for(const member of trip.heroes){const i=s.heroes.findIndex(h=>h.id===member.id);if(i<0)continue;const h=structuredClone(member);delete h.hikeAmmo;h.job=null;if(trip.failed||h.dead||h.hp<=0){h.dead=true;h.hp=0;h.missingOnMission=true;h.missingMission='hike';h.missingScene=h.missingScene??trip.deathCell;}else if(trip.barricaded){h.job={kind:'hike-rescue',runId:trip.hikeRunId};}else{const max=effectiveMaxHp(h),minutes=Math.min(10,1+Math.floor(10*Math.max(0,max-h.hp)/max+1e-9))+Math.max(0,h.poisonDoses??0);h.adventureCooldownUntil=Math.max(h.adventureCooldownUntil??0,Date.now()+minutes*60000);}s.heroes[i]=h;}
+ for(const body of trip.recoveredBodies??[]){const dead=s.heroes.find(h=>h.id===body.id);if(dead&&dead.dead){dead.awaitingBurial=true;dead.missingOnMission=false;dead.job=null;for(const slot of ['weapon','rangedWeapon','body','accessory','special','pet']){dead[slot]=null;dead[slot+'Details']=null;}for(const field of ['grenades','molotovs','tinGrenades','dynamites','lu216Grenades','radioactiveGrenades','bandages','dressingKits','medicKits','doctorKits'])dead[field]=0;}}receipt.finished=true;s.hero=s.heroes.find(h=>h.id===s.selectedHeroId)??s.hero;return s;
+}

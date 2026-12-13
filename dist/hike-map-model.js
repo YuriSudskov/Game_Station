@@ -1,5 +1,5 @@
+import {trapEvent} from './hike-trap.js';
 import {terrainAt} from './hike-terrain.js';
-import {LEVEL5_REWARDS} from './hike-rewards.js';
 import {TEST_HEROES} from './hike-party.js';
 import {advanceWeather} from './hike-weather.js';
 import {ADDITIONAL_METRO} from './hike-metro-data.js';
@@ -20,6 +20,14 @@ export const ORIGIN = {lat:55.7074,lon:37.6576};
 export const key = (q,r) => `${q},${r}`;
 export const distance = (a,b={q:0,r:0}) => Math.max(Math.abs(a.q-b.q),Math.abs(a.r-b.r),Math.abs(a.q+a.r-b.q-b.r));
 export const cells = Array.from({length:2*RADIUS+1},(_,i)=>i-RADIUS).flatMap(q=>Array.from({length:2*RADIUS+1},(_,i)=>({q,r:i-RADIUS}))).filter(c=>distance(c)<=RADIUS);
+export const cellDifficulty=cell=>5+Math.round(25*Math.max(0,Math.min(RADIUS,distance(cell))-2)/(RADIUS-2));
+const CELL_LEVELS=Object.fromEntries(cells.map(c=>[key(c.q,c.r),cellDifficulty(c)]));
+export function prepareCellLevels(state,random=Math.random){
+ if(state.cellLevelsVersion===3)return state;
+ const offsets={...state.cellDifficultyOffsets},levels={};
+ for(const cell of cells){const id=key(cell.q,cell.r);if(!Number.isInteger(offsets[id])||offsets[id]<-3||offsets[id]>3)offsets[id]=Math.floor(random()*7)-3;levels[id]=Math.max(1,CELL_LEVELS[id]+offsets[id]+((state.cellRadiation?.[id]??state.baseRadiation??3)>3?3:0));}
+ return {...state,cellDifficultyOffsets:offsets,cellLevels:levels,cellLevelsVersion:3};
+}
 export const center = ({q,r}) => ({x:HEX_RADIUS*Math.sqrt(3)*(q+r/2),y:HEX_RADIUS*1.5*r});
 // Use the same local Web Mercator ground scale as the raster underlay.
 export function geographicCell(lat,lon){
@@ -39,8 +47,8 @@ export const METRO = [
   ...ADDITIONAL_METRO.map(station=>({...station,grey:true})),
 ].map(station=>({...station,grey:stationFaction(station)==='ssm'?false:station.grey,faction:stationFaction(station),...geographicCell(station.lat,station.lon)})).filter(station=>distance(station)<=RADIUS);
 export const START_AREA=cells.filter(c=>distance(c)<=2).map(c=>key(c.q,c.r));
-export function initialState(){return {q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,speed:20,speedVersion:2,filters:100,heroes:structuredClone(TEST_HEROES),checked:[...START_AREA],shops:[],pending:[],ended:false,explored:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])],seen:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])]};}
-export function prepareTravel(state){return {...state,elapsedMinutes:state.elapsedMinutes??state.steps*20,speed:state.speedVersion===2?(state.speed??20):(state.speed===10?20:state.speed??20),speedVersion:2,filters:state.filters??100,heroes:state.heroes??structuredClone(TEST_HEROES),explored:[...new Set([...state.explored,...START_AREA])],checked:[...new Set([...(state.checked??state.explored),...START_AREA])],shops:(state.shops??[]).filter(id=>!START_AREA.includes(id)),pending:(state.pending??[]).filter(e=>!START_AREA.includes(e.cell))};}
+export function initialState(){return {cellLevels:{...CELL_LEVELS},cellLevelsVersion:1,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,speed:20,speedVersion:2,filters:100,heroes:structuredClone(TEST_HEROES),checked:[...START_AREA],shops:[],pending:[],ended:false,explored:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])],seen:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])]};}
+export function prepareTravel(state){state=prepareCellLevels(state);return {...state,elapsedMinutes:state.elapsedMinutes??state.steps*20,speed:state.speedVersion===2?(state.speed??20):(state.speed===10?20:state.speed??20),speedVersion:2,filters:state.filters??100,heroes:state.heroes??structuredClone(TEST_HEROES),explored:[...new Set([...state.explored,...START_AREA])],checked:[...new Set([...(state.checked??state.explored),...START_AREA])],shops:(state.shops??[]).filter(id=>!START_AREA.includes(id)),pending:(state.pending??[]).filter(e=>!START_AREA.includes(e.cell))};}
 export function stepMinutes(state,target){return Math.max(1,Math.round((state.speed??20)*(state.explored.includes(key(target.q,target.r))?1:2)));}
 export function routeMinutes(state,path){let minutes=state.elapsedMinutes??state.steps*20;const explored=new Set(state.explored);for(const cell of path){minutes+=stepMinutes({...state,explored:[...explored]},cell);if(!isNight({elapsedMinutes:minutes}))explored.add(key(cell.q,cell.r));}return minutes;}
 export function travelClock(state){return clock((state.elapsedMinutes??state.steps*20)/20);}
@@ -52,19 +60,15 @@ export function checkFindings(state,random=Math.random){
   if(isSafeCell(state))return cleanSafeCells(state);
   if(isNight(state))return state;
   state=prepareFindings(state);const id=key(state.q,state.r);
-  if(state.checked.includes(id)){const roll=random();return {...state,pending:roll<GUARD_CHANCE?[{type:'guard',cell:id}]:roll<GUARD_CHANCE+.05?[monsterEvent(id,random)]:[]};}
+  if(state.checked.includes(id)){const roll=random();return {...state,pending:roll<GUARD_CHANCE?[{type:'guard',cell:id}]:roll<GUARD_CHANCE+.05?[monsterEvent(id,random)]:roll<GUARD_CHANCE+.10?[trapEvent(id,random)]:[]};}
   const remains=random()<.1,building=id===BUNKER42_CELL?null:rollBuilding(random);
-  const encounterRoll=random(),guard=encounterRoll<GUARD_CHANCE,monster=encounterRoll>=GUARD_CHANCE&&encounterRoll<GUARD_CHANCE+.05;
-  return {...state,checked:[...state.checked,id],buildings:{...state.buildings,...(building?{[id]:building}:{})},pending:[...(guard?[{type:'guard',cell:id}]:monster?[monsterEvent(id,random)]:[]),...(remains?[{type:'remains',cell:id}]:[]),...(building?[{type:'building',cell:id}]:[])]};
+  const encounterRoll=random(),trap=encounterRoll>=GUARD_CHANCE+.05&&encounterRoll<GUARD_CHANCE+.10,guard=encounterRoll<GUARD_CHANCE,monster=encounterRoll>=GUARD_CHANCE&&encounterRoll<GUARD_CHANCE+.05;
+  return {...state,checked:[...state.checked,id],buildings:{...state.buildings,...(building?{[id]:building}:{})},pending:[...(guard?[{type:'guard',cell:id}]:monster?[monsterEvent(id,random)]:trap?[trapEvent(id,random)]:[]),...(!trap&&remains?[{type:'remains',cell:id}]:[]),...(building?[{type:'building',cell:id}]:[])]};
 }
 export function resolveFinding(state,choice,random=Math.random){
   const event=state.pending?.[0];if(!event||isNight(state))return state;
   if(['shop','building'].includes(event.type)&&choice!=='leave'||event.type==='remains'&&!['search','leave'].includes(choice))return state;
-  if(event.type==='remains'&&choice==='search'){
-    const roll=1+Math.floor(random()*20),bonus=state.searchBonus??0,success=roll+bonus>=10;
-    const reward=success?{...LEVEL5_REWARDS[Math.floor(random()*LEVEL5_REWARDS.length)]}:null;
-    return {...state,pending:state.pending.slice(1),lastSearch:{roll,bonus,dc:10,success,reward},rewards:[...(state.rewards??[]),...(reward?[reward]:[])]};
-  }
+  if(event.type==='remains'&&choice==='search')return state;
   return {...state,pending:state.pending.slice(1)};
 }
 export function finishHike(state){if(state.ended||isNight(state)||state.pending?.length||!METRO.some(s=>distance(state,s)===0))return state;return {...state,ended:true};}

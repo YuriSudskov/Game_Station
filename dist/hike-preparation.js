@@ -8,8 +8,8 @@ export function mergeCargo(rows){const grouped=new Map();for(const row of rows){
 export function groupCapacity(heroes){return 2+heroes.reduce((n,h)=>n+heroEffectiveStrength(h),0);}
 export function copySource(save){
   if(!save||!Array.isArray(save.heroes)||!Array.isArray(save.inventory))throw Error('Основное сохранение не найдено. Откройте игру в этом браузере или импортируйте JSON-сейв.');
-  const heroes=structuredClone(save.heroes.filter(h=>!h.dead&&h.hp>0));heroes.forEach(h=>{h.job=null;h.unconscious=false;});
-  return {heroes,inventory:structuredClone(save.inventory.filter(row=>row.qty>0&&allowed.has(ITEMS[row.item]?.type))),filters:Math.max(0,save.filters??0),ammo:200,copiedAt:Date.now()};
+  const heroes=structuredClone(save.heroes.filter(h=>!h.dead&&h.hp>0&&!h.job&&!(h.adventureCooldownUntil>Date.now())));heroes.forEach(h=>{h.job=null;h.unconscious=false;});
+  return {heroes,inventory:structuredClone(save.inventory.filter(row=>row.qty>0&&allowed.has(ITEMS[row.item]?.type))),filters:Math.max(0,save.filters??0),ammo:Math.max(0,save.money??0),copiedAt:Date.now()};
 }
 export function availableRows(source){return [{item:'$filters',qty:source.filters},{item:'$ammo',qty:source.ammo},...source.inventory].filter(r=>r.qty>0);}
 export function validateLoadout(source,ids,cargo){
@@ -30,8 +30,8 @@ export function mountPreparation(root,{source,onStart,onRefresh,onAmmoChange,pre
   function el(tag,text,parent=root){const e=document.createElement(tag);if(text)e.textContent=text;parent.append(e);return e;}
   function button(label,fn,parent=root){const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;}
   function render(){
-    root.replaceChildren();el('h2','Сбор группы');el('p','Копия локального сейва. Основная игра не изменяется.');
-    const ammoLabel=el('label','Запас патронов на складе прототипа: '),ammoInput=el('input','',ammoLabel);ammoInput.type='number';ammoInput.min='0';ammoInput.step='1';ammoInput.value=source.ammo;ammoInput.setAttribute('aria-label','Тестовый запас патронов');ammoInput.onchange=()=>{const qty=Number(ammoInput.value);if(!Number.isInteger(qty)||qty<0){error='Запас патронов должен быть целым неотрицательным числом.';render();return;}onAmmoChange(qty);};
+    root.replaceChildren();el('h2','Сбор группы');el('p','При выходе припасы списываются со станции. В пробном выходе после гибели используются копии.');
+    const ammoLabel=el('label','Доступный запас патронов: '),ammoInput=el('input','',ammoLabel);ammoInput.type='number';ammoInput.min='0';ammoInput.step='1';ammoInput.value=source.ammo;ammoInput.setAttribute('aria-label','Тестовый запас патронов');ammoInput.onchange=()=>{const qty=Number(ammoInput.value);if(!Number.isInteger(qty)||qty<0){error='Запас патронов должен быть целым неотрицательным числом.';render();return;}onAmmoChange(qty);};
     el('p',`Участников: ${ids.length} из 3. Можно отправиться одним, двумя или тремя героями.`);
     const heroList=el('div');heroList.className='prep-hero-slots';
     function heroDetails(h,parent){el('strong',`${h.name} · ур. ${h.level}`,parent);el('p',`Сила ${heroEffectiveStrength(h)} · РАД ${heroConfig({heroes:source.heroes},h,'surface').hero.radiationProtection??0}`,parent);el('small',[h.weapon?itemName({item:h.weapon,...h.weaponDetails}):'Без оружия',h.rangedWeapon?itemName({item:h.rangedWeapon,...h.rangedWeaponDetails}):null,h.body?itemName({item:h.body,...h.bodyDetails}):'Без брони'].filter(Boolean).join(' / '),parent);}

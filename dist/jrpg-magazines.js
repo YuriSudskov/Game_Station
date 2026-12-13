@@ -14,13 +14,15 @@ export function magazineState(hero,slot){
  const capacity=JRPG_MAGAZINES[weapon.item]??(weapon.flame?6:weapon.shots?30:weapon.damageRolls??(weapon.weaponClass==='pistol'?8:weapon.weaponClass==='rifle'?5:1));
  const saved=hero.jrpgMagazines?.[slot];
  if(saved&&saved.item===weapon.item&&Number.isFinite(saved.rounds))return {...saved,capacity,rounds:Math.max(0,Math.min(capacity,saved.rounds))};
- return {item:weapon.item,capacity,rounds:weapon.usesHeavyAmmo?Math.min(capacity,hero.heavyAmmo??0):capacity};
+ return {item:weapon.item,capacity,rounds:hero.hikeAmmo?0:weapon.usesHeavyAmmo?Math.min(capacity,hero.heavyAmmo??0):capacity};
 }
 export function prepareMagazines(hero){
  hero.jrpgMagazines??={};
  for(const slot of ['main','ranged']){
+  const fresh=!hero.jrpgMagazines[slot]||hero.jrpgMagazines[slot].item!==hero.weapons?.[slot]?.item;
   const magazine=magazineState(hero,slot);
   if(magazine)hero.jrpgMagazines[slot]=magazine;else delete hero.jrpgMagazines[slot];
+  if(magazine&&fresh&&hero.hikeAmmo)reloadMagazine(hero,slot);
  }
  // Older manual saves used one automatic reload flag for both weapons.
  delete hero.reloading;
@@ -34,6 +36,7 @@ export function roundsForMode(hero,weapon,mode){
 }
 export function reloadMagazine(hero,slot){
  const magazine=magazineState(hero,slot),weapon=hero.weapons[slot];
+ if(hero.hikeAmmo){const cost=weapon.usesHeavyAmmo?(weapon.ammoCost??10):1,add=Math.min(magazine.capacity-magazine.rounds,Math.floor(hero.hikeAmmo.remaining/cost));hero.hikeAmmo.remaining-=add*cost;magazine.rounds+=add;hero.jrpgMagazines[slot]=magazine;if(weapon.usesHeavyAmmo)hero.heavyAmmo=(hero.heavyAmmo??0)+add;return magazine;}
  magazine.rounds=weapon.usesHeavyAmmo?Math.min(magazine.capacity,hero.heavyAmmo??0):magazine.capacity;
  hero.jrpgMagazines[slot]=magazine;
  return magazine;

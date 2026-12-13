@@ -44,7 +44,8 @@ export function validateManualAction(combat,action){
  if(action.kind==='reload'){
   const magazine=magazineState(hero,action.slot),weapon=hero.weapons?.[action.slot];
   if(!magazine||magazine.rounds>=magazine.capacity)throw Error('Перезарядка не требуется.');
-  if(weapon.usesHeavyAmmo&&(hero.heavyAmmo??0)<=magazine.rounds)throw Error('Нет запасных зарядов.');
+  if(hero.hikeAmmo){if(hero.hikeAmmo.remaining<(weapon.usesHeavyAmmo?(weapon.ammoCost??10):1))throw Error('В сумке закончились патроны для перезарядки.');}
+  else if(weapon.usesHeavyAmmo&&(hero.heavyAmmo??0)<=magazine.rounds)throw Error('Нет запасных зарядов.');
   return;
  }
  if(['retreat','wait'].includes(action.kind))return;

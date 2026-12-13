@@ -1,3 +1,4 @@
+import {applyWeaponHexRanges} from './weapon-hex-ranges.js';
 import {applyProfessionBalance} from './profession-balance.js';
 import {roofMission} from './roof-route.js';
 export {CHANGELOG} from './changelog.js';
@@ -1049,3 +1050,5 @@ for(const id of ["laserPistol","laserRifle","heavyLaser","grassGum","znka","hans
 
 ITEMS.paoloArmor.faction="blue";ITEMS.blueSpecialArmor.faction="blue";
 ITEMS.redSpecialKalash={name:"АК Красных",type:"weapon",combat:"ranged",weaponClass:"automatic",stack:false,icon:"redSpecialKalash",faction:"red",pendingDistribution:true,equipmentCategory:10,min:20,max:200,shots:8,shotPenalty:25,maxDistance:3,damageType:"physical",value:6000,accuracyBonus:-5,armorFactor:0.5,builtInUpgrades:[{recipe:"armorPiercing"}],description:"Фракционный автомат Красных. Физический урон 20–200 за попадание, очередь 8 пуль, −25 п.п. точности. Дистанции 0–3. Магазин 30 патронов в JRPG. Встроенное улучшение «Бронебойный»: игнорирует половину поглощения, −5 п.п. точности; штраф урона уже учтён. Занимает одно место улучшений."};
+
+applyWeaponHexRanges(ITEMS);

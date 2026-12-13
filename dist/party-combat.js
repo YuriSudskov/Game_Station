@@ -134,7 +134,7 @@ function shot(c,actor,target,weapon,distance,random,hero=false,counter=false,bur
   say(c,target.name+': шипы наносят '+reflected+' урона противнику '+actor.name+'.');
  }
  if(!hero&&hit&&(target.battleStartHp??target.maxHp)-target.hp>=target.maxHp*.2)target.woundAccuracyActive=true;
- if(!hero&&!hit&&!counter&&distance===0&&target.hp>0&&actor.hp>0&&target.nationality?.counterOnMiss&&!target.counterUsed){const w=target.weapons?.main;if(w&&!w.flame&&(!w.usesHeavyAmmo||target.heavyAmmo>0)){if(w.usesHeavyAmmo)target.heavyAmmo--;target.counterUsed=true;shot(c,target,actor,w,0,random,true,true);}}
+ if(!hero&&!hit&&!counter&&distance===0&&target.hp>0&&actor.hp>0&&target.nationality?.counterOnMiss&&!target.counterUsed){const w=target.weapons?.main;if(w&&!w.flame&&(!c.manual||w.type!=='ranged'||(target.jrpgMagazines?.main?.rounds??0)>0)&&(!w.usesHeavyAmmo||target.heavyAmmo>0)){if(c.manual&&w.type==='ranged'&&target.jrpgMagazines?.main)target.jrpgMagazines.main.rounds--;if(w.usesHeavyAmmo)target.heavyAmmo--;target.counterUsed=true;shot(c,target,actor,w,0,random,true,true);}}
  return hit;
 }
 function blast(c,actor,item,random,repeat=false,darkTarget=null,grenadeTargets=null){
@@ -184,7 +184,7 @@ export function advancePartyCombat(combat,random,{maxActors=10000}={}){
    if(enemy.poisonAccuracy){delete enemy.poisonAccuracy;enemy.skipNextTurn=true;}
   }
  }
- if(combat.manual)for(const member of combat.heroes)prepareMagazines(member);
+ if(combat.manual)for(const member of combat.heroes){if(combat.hikeAmmo)member.hikeAmmo=combat.hikeAmmo;prepareMagazines(member);}
  combat.status='running';combat.actorIndex??=0;combat.round??=1;
  if(!combat.initialized){
   combat.initialized=true;

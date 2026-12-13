@@ -3,11 +3,13 @@ import {ITEMS} from './data.js';
 import {actualCargo} from './hike-building-search.js';
 import {slotCount,groupCapacity} from './hike-preparation.js';
 import {healingSupplies,grenadeSupplies} from './kolom-jrpg.js';
+import {unloadHikeAmmo} from './hike-lifecycle.js';
 const allowed=new Set(['equip','unequipWeapon','unequipBody','unequipAccessory','pack','bandage','dressingKit','medicKit','doctorKit','broth','ghoulKebab','leaderKebab','mushroomTea','pukGrassDecoction']);
 export function stalkerAction(state,heroId,action,random=Math.random){
  if(!allowed.has(action.type))throw Error('Действие недоступно в походе.');
  if(state.ended||state.pending?.length||state.rest)throw Error('Сначала завершите текущую сцену.');
  const hero=state.heroes.find(h=>h.id===heroId);if(!hero||hero.dead||hero.hp<=0)throw Error('Герой недоступен.');
+ if(['equip','unequipWeapon'].includes(action.type)){const unloaded=unloadHikeAmmo({...state,heroes:[hero]});state={...state,ammo:unloaded.ammo,heroes:state.heroes.map(h=>h.id===heroId?unloaded.heroes[0]:h)};}
  const cargo=actualCargo(state),inventory=cargo.filter(r=>!r.item.startsWith('$')).map((r,i)=>({...structuredClone(r),uid:r.uid??'hike-cargo-'+i}));
  if(action.type==='equip'&&['special','pet'].includes(ITEMS[inventory.find(r=>r.uid===action.uid)?.item]?.type))throw Error('Особое и спутника нельзя менять в походе.');
  const base=createGame();base.heroes=structuredClone(state.heroes);base.hero=base.heroes.find(h=>h.id===heroId);base.selectedHeroId=heroId;base.inventory=inventory;base.inventorySlotsBought=1000;base.filters=0;base.money=0;
