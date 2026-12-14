@@ -13,6 +13,7 @@
 <script src="technopark-hex.js" defer></script>
 <script src="technopark-rewards.js" defer></script>
 <script src="advanced-perks.js" defer></script>
+<script src="recipe-catalog.js" defer></script>
 <script src="game.js" defer></script>
 <script src="station-dialogues.js" defer></script>
 </head>
@@ -303,6 +304,7 @@
 <div id="station-home-panel" hidden>
 <h3>Работа и отдых</h3>
 <ul id="station-life-choices"></ul>
+<p id="station-work-result" role="status"></p>
 <p id="station-life-result"></p>
 <p id="station-life-hours"></p>
 <p id="station-recovery-status"></p>
@@ -313,7 +315,14 @@
 <div id="station-upgrades-panel" hidden>
 <p id="station-upgrade-hours"></p>
 <ul id="station-recipe-counts"></ul>
-<p>Рецепты — скоро.</p>
+<h3>Разбор предметов</h3>
+<p>Одна попытка занимает час. Предмет расходуется при любом результате.</p>
+<label for="station-salvage-choice">Предмет и навык</label>
+<select id="station-salvage-choice"></select>
+<p id="station-salvage-preview"></p>
+<button type="button" id="station-salvage-apply">Разобрать</button>
+<p id="station-salvage-result" role="status"></p>
+<p>Изготовление и улучшение по рецептам — скоро.</p>
 <button id="campaign-bonus-skills" hidden>Выбрать бонусные навыки</button>
 </div>
 <div id="station-hero-panel" hidden>
@@ -331,6 +340,7 @@
 <h3>Навыки</h3>
 <ul id="station-hero-skills"></ul>
 <p id="station-hero-personal"></p>
+<p id="station-hero-nationality-effects"></p>
 <p id="station-hero-perks"></p>
 <h3>Экипировка</h3>
 <div id="hero-equipped-slots"></div>
@@ -347,8 +357,8 @@
 <div id="station-walk-panel" hidden>
 <article id="station-npc-dialogue" hidden>
 <p id="station-npc-text"></p>
-<div id="station-npc-actions" class="purchase-list"></div>
 <p id="station-npc-result" role="status"></p>
+<div id="station-npc-actions" class="purchase-list"></div>
 </article>
 <h3>Локации станции</h3>
 <div id="station-walk-npcs" class="purchase-list">
@@ -386,7 +396,7 @@
 <ol id="technopark-checks" aria-label="Результаты проверок" hidden></ol>
 <div id="technopark-hex" hidden>
 <ol id="technopark-initiative" aria-label="Очередь ходов"></ol>
-<svg id="technopark-grid" viewBox="0 -105 400 300" aria-label="Гексагонное поле боя"></svg>
+<div class="technopark-arena-frame"><div id="technopark-battle-banner" role="status" hidden></div><div class="technopark-arena-scroll"><svg id="technopark-grid" viewBox="0 -105 400 300" aria-label="Гексагонное поле боя"></svg></div></div>
 <p id="technopark-combat-log"></p>
 <button id="technopark-end-turn">Завершить ход</button>
 </div>
@@ -397,6 +407,10 @@
 <p id="technopark-experience-total"></p>
 </div>
 <div id="technopark-actions" class="purchase-list"></div>
+<details id="expedition-inventory" hidden>
+<summary>Общий инвентарь вылазки</summary>
+<ul id="expedition-inventory-cells" class="expedition-inventory-cells"></ul>
+</details>
 </section>
 <section id="station-life" class="creation" hidden>
 <h2 id="station-life-title" tabindex="-1">Жизнь и отдых</h2>
@@ -423,16 +437,14 @@
 </fieldset>
 <fieldset>
 <legend>Отдых</legend>
-<label class="choice"><input name="station-rest" type="radio" value="none" checked> Без платного отдыха</label>
-<label class="choice"><input name="station-rest" type="radio" value="cafe"> Отдых в кафе · 10 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
-<label class="choice"><input name="station-rest" type="radio" value="bath"> Тёплая ванна · 20 A</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="cafe"> Отдых в кафе · 10 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="bath"> Тёплая ванна · 20 A</label>
 <label id="bath-bonus-choice" hidden>Бонус ванны <select id="bath-bonus"><option value="radiation">+1 к защите от радиации</option><option value="evasion">+5 п.п. к уклонению</option></select></label>
-<label class="choice"><input name="station-rest" type="radio" value="sauna"> Баня и массаж · 40 A · +1 к случайному параметру и снятие усталости от допсмен</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="sauna"> Баня и массаж · 40 A · +1 к случайному параметру и снятие усталости от допсмен</label>
 <p>Бонусы отдыха действуют до конца следующего задания.</p>
 </fieldset>
 <p id="station-life-budget" role="status"></p>
 <p id="station-recovery-preview" role="status"></p>
-<p>База — 7 НР в день. Хорошее питание добавляет 3, шикарное — 7. Кафе добавляет 3, ванна — 7, баня с массажем — 13.</p>
 <button id="confirm-station-life" class="primary" type="submit">Провести две недели</button>
 </form>
 <button id="back-to-station" type="button">Назад</button>
@@ -441,6 +453,14 @@
 </main>
 </body>
 </html>
+
+
+
+
+
+
+
+
 
 
 

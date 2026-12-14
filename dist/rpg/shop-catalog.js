@@ -1,3 +1,10 @@
+const craftingSupplies = {
+  medicine: { id: "medicineSupplies", title: "Расходники медицины" },
+  science: { id: "scienceSupplies", title: "Расходники науки" },
+  gunsmithing: { id: "gunsmithingSupplies", title: "Расходники оружейного дела" },
+  engineering: { id: "engineeringSupplies", title: "Расходники инженерии" }
+};
+
 const shopCatalog = {
   "melee": [
     {
@@ -12,7 +19,17 @@ const shopCatalog = {
         "min": 10,
         "max": 30,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -27,7 +44,17 @@ const shopCatalog = {
         "min": 5,
         "max": 60,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -42,7 +69,17 @@ const shopCatalog = {
         "min": 0,
         "max": 80,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -57,7 +94,17 @@ const shopCatalog = {
         "min": 30,
         "max": 100,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -72,7 +119,17 @@ const shopCatalog = {
         "min": 20,
         "max": 100,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -87,7 +144,17 @@ const shopCatalog = {
         "min": 10,
         "max": 80,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": true
+      },
+      "combatStats": {
+        "combat": "melee"
       }
     },
     {
@@ -102,7 +169,18 @@ const shopCatalog = {
         "min": 40,
         "max": 120,
         "reach": 1,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 1,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": -5,
+        "flame": false,
+        "piercing": false
+      },
+      "combatStats": {
+        "accuracyBonus": -5,
+        "combat": "melee"
       }
     }
   ],
@@ -120,13 +198,24 @@ const shopCatalog = {
         "min": 10,
         "max": 50,
         "reach": 2,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 8,
         "types": [
           "ttAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "pistol",
+        "combat": "ranged"
       }
     },
     {
@@ -142,13 +231,24 @@ const shopCatalog = {
         "min": 20,
         "max": 100,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 2,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 1,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "pistol",
+        "combat": "ranged"
       }
     },
     {
@@ -164,13 +264,24 @@ const shopCatalog = {
         "min": 20,
         "max": 160,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 2,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 6,
         "types": [
           "pistolAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "pistol",
+        "combat": "ranged"
       }
     },
     {
@@ -186,13 +297,24 @@ const shopCatalog = {
         "min": 30,
         "max": 170,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 10,
         "types": [
           "pistolAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "pistol",
+        "combat": "ranged"
       }
     },
     {
@@ -208,13 +330,25 @@ const shopCatalog = {
         "min": 40,
         "max": 190,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 5,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 20,
         "types": [
           "pistolAmmo"
         ]
+      },
+      "combatStats": {
+        "accuracyBonus": 5,
+        "weaponClass": "pistol",
+        "combat": "ranged"
       }
     }
   ],
@@ -232,13 +366,24 @@ const shopCatalog = {
         "min": 20,
         "max": 70,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 2,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     },
     {
@@ -254,13 +399,24 @@ const shopCatalog = {
         "min": 30,
         "max": 140,
         "reach": 2,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 1,
         "types": [
           "rifleAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "rifle",
+        "combat": "ranged"
       }
     },
     {
@@ -276,13 +432,24 @@ const shopCatalog = {
         "min": 30,
         "max": 80,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 3,
+        "fullBurst": true,
+        "shotPenalty": 20,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 30,
         "types": [
           "pistolAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "automatic",
+        "combat": "ranged"
       }
     },
     {
@@ -298,13 +465,25 @@ const shopCatalog = {
         "min": 40,
         "max": 130,
         "reach": 2,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 2,
+        "fullBurst": false,
+        "shotPenalty": 10,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 2,
         "types": [
-          "shotgunAmmo"
+          "shotgunAmmo",
+          "fineShot"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     },
     {
@@ -320,13 +499,24 @@ const shopCatalog = {
         "min": 20,
         "max": 140,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 5,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     },
     {
@@ -342,13 +532,24 @@ const shopCatalog = {
         "min": 60,
         "max": 150,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 6,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": true
       },
       "loading": {
         "capacity": 5,
         "types": [
           "rifleAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "rifle",
+        "combat": "ranged"
       }
     },
     {
@@ -364,13 +565,24 @@ const shopCatalog = {
         "min": 30,
         "max": 120,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 3,
+        "fullBurst": true,
+        "shotPenalty": 20,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 30,
         "types": [
           "akAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "automatic",
+        "combat": "ranged"
       }
     },
     {
@@ -386,13 +598,24 @@ const shopCatalog = {
         "min": 30,
         "max": 170,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 5,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     },
     {
@@ -408,13 +631,24 @@ const shopCatalog = {
         "min": 20,
         "max": 110,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 3,
+        "fullBurst": true,
+        "shotPenalty": 20,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": true
       },
       "loading": {
         "capacity": 30,
         "types": [
           "rifleAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "automatic",
+        "combat": "ranged"
       }
     },
     {
@@ -430,13 +664,24 @@ const shopCatalog = {
         "min": 30,
         "max": 160,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 3,
+        "fullBurst": true,
+        "shotPenalty": 20,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 30,
         "types": [
           "nails"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "automatic",
+        "combat": "ranged"
       }
     },
     {
@@ -452,13 +697,24 @@ const shopCatalog = {
         "min": 10,
         "max": 110,
         "reach": 2,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 10,
+        "fullBurst": true,
+        "shotPenalty": 25,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 71,
         "types": [
           "ttAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "automatic",
+        "combat": "ranged"
       }
     },
     {
@@ -474,13 +730,25 @@ const shopCatalog = {
         "min": 40,
         "max": 210,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 5,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 5,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 5,
         "types": [
           "rifleAmmo"
         ]
+      },
+      "combatStats": {
+        "accuracyBonus": 5,
+        "weaponClass": "rifle",
+        "combat": "ranged"
       }
     },
     {
@@ -496,13 +764,24 @@ const shopCatalog = {
         "min": 40,
         "max": 200,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 5,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     },
     {
@@ -518,13 +797,24 @@ const shopCatalog = {
         "min": 20,
         "max": 200,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 2,
+        "fullBurst": false,
+        "shotPenalty": 10,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 2,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "shotgun",
+        "combat": "ranged"
       }
     }
   ],
@@ -542,13 +832,24 @@ const shopCatalog = {
         "min": 20,
         "max": 120,
         "reach": 4,
-        "strengthMultiplier": 20
+        "strengthMultiplier": 20,
+        "range": 3,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 3,
         "types": [
           "crossbowBolts"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "crossbow",
+        "combat": "ranged"
       }
     },
     {
@@ -564,13 +865,24 @@ const shopCatalog = {
         "min": 20,
         "max": 120,
         "reach": 6,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 4,
+        "shots": 10,
+        "fullBurst": true,
+        "shotPenalty": 30,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 100,
         "types": [
           "akAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "heavy",
+        "combat": "ranged"
       }
     },
     {
@@ -586,13 +898,24 @@ const shopCatalog = {
         "min": 20,
         "max": 140,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 6,
+        "fullBurst": true,
+        "shotPenalty": 30,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 60,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "heavy",
+        "combat": "ranged"
       }
     },
     {
@@ -608,13 +931,24 @@ const shopCatalog = {
         "min": 30,
         "max": 220,
         "reach": 4,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 3,
+        "shots": 5,
+        "fullBurst": true,
+        "shotPenalty": 25,
+        "accuracy": 0,
+        "flame": false,
+        "piercing": false
       },
       "loading": {
         "capacity": 20,
         "types": [
           "shotgunAmmo"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "heavy",
+        "combat": "ranged"
       }
     },
     {
@@ -630,13 +964,24 @@ const shopCatalog = {
         "min": 120,
         "max": 320,
         "reach": 2,
-        "strengthMultiplier": 0
+        "strengthMultiplier": 0,
+        "range": 7,
+        "shots": 1,
+        "fullBurst": false,
+        "shotPenalty": 0,
+        "accuracy": 0,
+        "flame": true,
+        "piercing": false
       },
       "loading": {
         "capacity": 6,
         "types": [
           "flamerFuel"
         ]
+      },
+      "combatStats": {
+        "weaponClass": "heavy",
+        "combat": "ranged"
       }
     }
   ],
@@ -648,7 +993,11 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M8 3 3 8v7l3-1v7h12v-7l3 1V8l-5-5-4 4-4-4ZM12 7v14M6 12l3 2m6 3 3-2",
-      "description": "Поношенная кожа ещё держит удар. Поглощает 7 физического урона."
+      "description": "Поношенная кожа ещё держит удар. Поглощает 7 физического урона.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 7
+      }
     },
     {
       "id": "qualityJacket",
@@ -657,7 +1006,12 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M8 3 3 8v6l3-1v8h12v-8l3 1V8l-5-5-4 4-4-4ZM8 3l1 7 3-3 3 3 1-7M12 10v11",
-      "description": "Поглощает 14 физического и 10 термического урона."
+      "description": "Поглощает 14 физического и 10 термического урона.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 14,
+        "thermalArmor": 10
+      }
     },
     {
       "id": "heavyStarterArmor",
@@ -666,7 +1020,14 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M7 3h3v4h4V3h3v5l3 3-2 10H6L4 11l3-3V3ZM8 11h8v7H8Z",
-      "description": "Физическое поглощение — 45."
+      "description": "Физическое поглощение — 45.",
+      "armorClass": "medium",
+      "combatStats": {
+        "armor": 45,
+        "thermalArmor": 0,
+        "evasionBonusCap": 40,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "hideArmor",
@@ -675,7 +1036,13 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M8 3 3 8l1 7 3-2-1 7 3 1 3-2 3 2 3-1-1-7 3 2 1-7-5-5-4 4-4-4ZM9 8l2 2m2 3 2 2",
-      "description": "Поглощает 20 физического и 20 термического урона. Защита от РАД +1."
+      "description": "Поглощает 20 физического и 20 термического урона. Защита от РАД +1.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 20,
+        "thermalArmor": 20,
+        "radiationProtection": 1
+      }
     },
     {
       "id": "ghoulJacket",
@@ -684,7 +1051,12 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M8 3 3 8v7l3-1v7h12v-7l3 1V8l-5-5-4 4-4-4ZM8 11l2-2 2 2 2-2 2 2M9 15l3 2 3-2",
-      "description": "Редкая броня. Поглощает 40 физического и 10 термического урона. +5 п.п. к точности атак оружием ближнего боя."
+      "description": "Редкая броня. Поглощает 40 физического и 10 термического урона. +5 п.п. к точности атак оружием ближнего боя.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 40,
+        "thermalArmor": 10
+      }
     },
     {
       "id": "shieldUni",
@@ -693,7 +1065,14 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M7 3h3v4h4V3h3v5l3 3-2 10H6L4 11l3-3V3ZM8 10h8v6l-4 3-4-3v-6Z",
-      "description": "Средний бронежилет. Поглощает 50 физического и 20 термического урона. −5 п.п. точности, задания на 10% дольше. Прибавки уклонения сверх базы ограничены 40 п.п.; рикошет +5% отдельно."
+      "description": "Средний бронежилет. Поглощает 50 физического и 20 термического урона. −5 п.п. точности, задания на 10% дольше. Прибавки уклонения сверх базы ограничены 40 п.п.; рикошет +5% отдельно.",
+      "armorClass": "medium",
+      "combatStats": {
+        "armor": 50,
+        "thermalArmor": 20,
+        "evasionBonusCap": 40,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "pilotJacket",
@@ -702,7 +1081,13 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M8 3h8l5 5v8l-4-2v8H7v-8l-4 2V8l5-5Zm0 0 1 6 3-3 3 3 1-6M12 6v16m-4-7h3m2 0h3m-9 5h10",
-      "description": "Редкая лёгкая броня. Поглощает 30 физического и 30 термического урона. −5 п.п. точности."
+      "description": "Редкая лёгкая броня. Поглощает 30 физического и 30 термического урона. −5 п.п. точности.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 30,
+        "thermalArmor": 30,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "kazakVest",
@@ -711,7 +1096,13 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M7 3h3v4h4V3h3v5l3 3-2 10H6L4 11l3-3V3ZM8 10h8v9H8Zm-1 4h10",
-      "description": "Поглощает 45 физического и 25 термического урона. −5 п.п. точности с любым оружием."
+      "description": "Поглощает 45 физического и 25 термического урона. −5 п.п. точности с любым оружием.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 45,
+        "thermalArmor": 25,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "metalMediumArmor",
@@ -720,7 +1111,14 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M7 2h3v5h4V2h3l4 5-3 4v11H6V11L3 7l4-5Zm1 9 4 2 4-2v7l-4 3-4-3v-7m4 2v8",
-      "description": "Средняя броня. Поглощает 60 физического и 10 термического урона. −5 п.п. точности, прохождение локаций на 10% дольше, рикошет 5%. Прибавки к уклонению сверх базы ограничены 40 п.п."
+      "description": "Средняя броня. Поглощает 60 физического и 10 термического урона. −5 п.п. точности, прохождение локаций на 10% дольше, рикошет 5%. Прибавки к уклонению сверх базы ограничены 40 п.п.",
+      "armorClass": "medium",
+      "combatStats": {
+        "armor": 60,
+        "thermalArmor": 10,
+        "evasionBonusCap": 40,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "heavyVest",
@@ -729,7 +1127,14 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M8 2h8v4l5 2 1 7-4-1v8H6v-8l-4 1 1-7 5-2V2ZM8 9h8v8H8Zm-2 11h12",
-      "description": "Тяжёлая броня. Поглощает 70 физического и 20 термического урона. −10 п.п. точности, задания на 20% дольше. Прибавки уклонения сверх базы ограничены 25 п.п.; рикошет +10% отдельно."
+      "description": "Тяжёлая броня. Поглощает 70 физического и 20 термического урона. −10 п.п. точности, задания на 20% дольше. Прибавки уклонения сверх базы ограничены 25 п.п.; рикошет +10% отдельно.",
+      "armorClass": "heavy",
+      "combatStats": {
+        "armor": 70,
+        "thermalArmor": 20,
+        "evasionBonusCap": 25,
+        "accuracyPenalty": 10
+      }
     },
     {
       "id": "plasticGuardArmor",
@@ -738,7 +1143,13 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M7 3h3v4h4V3h3v5l3 3-2 10H6L4 11l3-3V3ZM8 10h8m-8 4h8m-8 4h8",
-      "description": "Физическое поглощение — 70."
+      "description": "Физическое поглощение — 70.",
+      "armorClass": "medium",
+      "combatStats": {
+        "armor": 70,
+        "thermalArmor": 30,
+        "evasionBonusCap": 40
+      }
     },
     {
       "id": "chitinArmor",
@@ -747,7 +1158,13 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M8 3 4 7l-1 7 4-1v8h10v-8l4 1-1-7-4-4-4 3-4-3ZM7 9l5 3 5-3m-10 5 5 3 5-3m-5-8v15",
-      "description": "Редкая лёгкая броня. Поглощает 60 физического и 30 термического урона. −5 п.п. точности, рикошет 5%."
+      "description": "Редкая лёгкая броня. Поглощает 60 физического и 30 термического урона. −5 п.п. точности, рикошет 5%.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 60,
+        "thermalArmor": 30,
+        "accuracyPenalty": 5
+      }
     },
     {
       "id": "workshopHeavyArmor",
@@ -756,7 +1173,14 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M6 2h4v4h4V2h4l5 5-4 5-1-2v12H6V10l-1 2-4-5 5-5Zm2 8h8v10H8V10m0 5h8M4 6h3m10 0h3m-14 16h12",
-      "description": "Тяжёлая броня. Поглощает 80 физического и 20 термического урона. Рикошет 10%. −10 п.п. точности. Задания длятся на 20% дольше. Прибавки к уклонению сверх базы ограничены 25 п.п."
+      "description": "Тяжёлая броня. Поглощает 80 физического и 20 термического урона. Рикошет 10%. −10 п.п. точности. Задания длятся на 20% дольше. Прибавки к уклонению сверх базы ограничены 25 п.п.",
+      "armorClass": "heavy",
+      "combatStats": {
+        "armor": 80,
+        "thermalArmor": 20,
+        "evasionBonusCap": 25,
+        "accuracyPenalty": 10
+      }
     },
     {
       "id": "airForceJacket",
@@ -765,7 +1189,13 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M8 3l4 4 4-4 5 5v8l-4-2v8H7v-8l-4 2V8l5-5Zm0 0v7l4-3 4 3V3m-4 4v15m3-10 2-1 2 1-2 2-2-2",
-      "description": "Физическое поглощение — 65."
+      "description": "Физическое поглощение — 65.",
+      "armorClass": "light",
+      "combatStats": {
+        "armor": 65,
+        "thermalArmor": 40,
+        "evasionBonus": 5
+      }
     }
   ],
   "helmets": [
@@ -870,6 +1300,11 @@ const shopCatalog = {
     }
   ],
   "gear": [
+    ...Object.values(craftingSupplies).map(supply => ({
+      ...supply, stack: true, bulk: true, price: 20, baseValue: 10,
+      icon: "M4 7h16v13H4zM4 11h16M9 7V4h6v3m-4 9h2",
+      description: "Универсальный компонент для рецептов. Базовая стоимость — 1 A за единицу."
+    })),
     {
       "id": "protectiveSuit",
       "title": "Защитный костюм",
@@ -877,7 +1312,10 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M5 12V8a7 7 0 0 1 14 0v4M6 10a3 3 0 1 1 6 0 3 3 0 0 1-6 0Zm6 0a3 3 0 1 1 6 0 3 3 0 0 1-6 0ZM5 13c-3 0-4 2-3 5l2 3h3l1-5-3-3Zm14 0c3 0 4 2 3 5l-2 3h-3l-1-5 3-3ZM8 14l2 3h4l2-3M10 17v4h4v-4M3 16h3m12 0h3M5 5l2-2m10 0 2 2",
-      "description": "Дополнительная защита. +2 РАД, ещё +1 РАД за каждый плюс качества. Сочетается с бронёй."
+      "description": "Дополнительная защита. +2 РАД, ещё +1 РАД за каждый плюс качества. Сочетается с бронёй.",
+      "combatStats": {
+        "radiationProtection": 2
+      }
     },
     {
       "id": "radiationCloak",
@@ -886,7 +1324,10 @@ const shopCatalog = {
       "stack": false,
       "level": 5,
       "icon": "M8 7V5a4 4 0 0 1 8 0v2l5 15H3L8 7Zm0 0h8m-4 0v15m-4-9-2 6m10-6 2 6",
-      "description": "Дополнительный слот снаряжения. +3 к защите от радиации, сочетается с бронёй."
+      "description": "Дополнительный слот снаряжения. +3 к защите от радиации, сочетается с бронёй.",
+      "combatStats": {
+        "radiationProtection": 3
+      }
     },
     {
       "id": "pocketBelt",
@@ -905,8 +1346,8 @@ const shopCatalog = {
       "stack": false,
       "level": 0,
       "icon": "M4 3h5l3 4 3-4h5l2 6-3 3v9H5v-9L2 9l2-6Zm1 12h14M8 15v4m4-4v4m4-4v4",
-      "quickSlots": 8,
-      "description": "8 быстрых ячеек для гранат и медицинских предметов."
+      "quickSlots": 6,
+      "description": "6 быстрых ячеек для гранат и медицинских предметов."
     }
   ],
   "medicine": [
@@ -917,7 +1358,7 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M4 8a5 5 0 1 1 10 0v9a5 5 0 0 1-10 0V8Zm0 0a5 5 0 0 0 10 0m-7 0a2 2 0 1 0 4 0m3 8h7v5h-7",
-      "description": "Восстанавливают 10–30 + 10 × восприятие HP. У диверсанта — 30–50 HP."
+      "description": "Восстанавливают 10–30 + 10 × Медицина НР."
     },
     {
       "id": "dressingKit",
@@ -926,7 +1367,7 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M5 3h14v18H5V3Zm0 4h14M9 11h6m-3-3v6m-4 4h8",
-      "description": "Восстанавливает 20–50 + Восприятие × 10 HP. Можно взять в лечебный слот."
+      "description": "Восстанавливает 20–50 + 10 × Медицина НР. Можно взять в лечебный слот."
     },
     {
       "id": "medicKit",
@@ -935,7 +1376,7 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M3 8h18v13H3V8Zm5 0V4h8v4m-7 6h6m-3-3v6",
-      "description": "Лечит 30–80 HP + 10 × Восприятие. Можно взять с собой на задание."
+      "description": "Лечит 30–80 + 10 × Медицина НР. Можно взять с собой на задание."
     },
     {
       "id": "doctorKit",
@@ -944,7 +1385,7 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M2 8h20v13H2V8Zm6 0V4h8v4M6 8v13m12-13v13m-9-7h6m-3-3v6",
-      "description": "Лечит 40–100 + Восприятие ×10 HP. Снимает один негативный статус или одну дозу облучения."
+      "description": "Лечит 40–100 + 10 × Медицина НР."
     },
     {
       "id": "combatStimulator",
@@ -1012,6 +1453,17 @@ const shopCatalog = {
       "description": "Одна единица боезапаса. Совместимый тип указан в карточке оружия."
     },
     {
+      "id": "fineShot",
+      "title": "Мелкая дробь 12 калибра",
+      "price": 30,
+      "stack": true,
+      "level": 0,
+      "icon": "M9 4 12 1l3 3v16H9V4Zm0 12h6M7 23h10",
+      "description": "Одна единица боезапаса. +15 п.п. к точности. Прицел по частям тела недоступен.",
+      "accuracyBonus": 15,
+      "bodyOnly": true
+    },
+    {
       "id": "crossbowBolts",
       "title": "Арбалетные болты",
       "price": 20,
@@ -1056,7 +1508,11 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M8 7h8v14H8V7Zm0 3h8m-8 8h8m-5-11V4l5-2 3 2",
-      "description": "Одна граната в начале боя. Термический урон 30–180. Уклонение против 13 уменьшает урон вдвое. Шанс задеть себя 5%, шанс сильного взрыва 10%."
+      "description": "Одна граната в начале боя. Термический урон 30–180. Уклонение против 13 уменьшает урон вдвое. Шанс задеть себя 5%, шанс сильного взрыва 10%.",
+      "hex": {
+        "min": 30,
+        "max": 180
+      }
     },
     {
       "id": "molotov",
@@ -1065,7 +1521,11 @@ const shopCatalog = {
       "stack": true,
       "level": 0,
       "icon": "M10 7V3h4v4l3 5v9H7v-9l3-5Zm-1 9h6M12 3l5-2 2 2m-1 2 2 2",
-      "description": "Термический урон 20–120 в начале боя и повторный урон огнём на втором ходу. Уклонение против 13 уменьшает урон вдвое."
+      "description": "Термический урон 20–120 в начале боя и повторный урон огнём на втором ходу. Уклонение против 13 уменьшает урон вдвое.",
+      "hex": {
+        "min": 20,
+        "max": 120
+      }
     }
   ]
 };

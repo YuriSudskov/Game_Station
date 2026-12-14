@@ -10,8 +10,8 @@ let stationNpc = null;
 function stationJobs() {
   const { hero, stationDialogue } = profile.campaign;
   const jobs = [{ id: "basic", title: hero.gender === "female" ? "Посудомойка в кафе" : "Подсобный рабочий в цеху", dailyPay: 20 }];
-  if (stationDialogue?.guardJob) jobs.push({ id: "guard", title: "Охранник на заставе", dailyPay: 20 });
-  if (stationDialogue?.engineerJob) jobs.push({ id: "engineer", title: "Инженер в цеху", dailyPay: 20 });
+  if (stationDialogue?.guardJob) jobs.push({ id: "guard", title: "Охранник на посту Димы Лося", dailyPay: 40 });
+  if (stationDialogue?.engineerJob) jobs.push({ id: "engineer", title: "Инженер в цеху Олега Ивановича", dailyPay: 30 });
   return jobs;
 }
 
@@ -27,28 +27,34 @@ function saveStationDialogue(state, changes = {}) {
   }
 }
 
-function stationDialogueCheck(key, id, dc, flag, passed, failed) {
+function stationDialogueCheck(key, id, dc, flag, passed, failed, index) {
   const state = dialogueState();
   if (state[key] != null) return;
-  const { hero } = profile.campaign;
-  const [, title, attribute] = skillGroups["civil-skills"].find(([skillId]) => skillId === id);
-  const known = hero.skills?.find(skill => skill.id === id);
-  const bonus = known ? campaignSkillValue(hero, attribute, known) : (hero.attributes?.[attribute] ?? 0);
-  const check = technoparkCheckResult(title, bonus, dc);
-  const xp = check.success ? technoparkExperienceAmount(hero, 5) : 0;
+  const roster = stationRoster();
+  const actor = roster[index];
+  if (!actor || actor.dead) return;
+  const [, title] = skillGroups["civil-skills"].find(([skillId]) => skillId === id);
+  const check = technoparkCheckResult(actor.name + " · " + title, skillCheckValue(actor, id), dc);
+  const xp = check.success ? technoparkExperienceAmount(actor, 5) : 0;
   let next = { ...state, [key]: check.success,
-    [stationNpc + "Result"]: check.text + (xp ? " +" + xp + " опыта." : "") + " " + (check.success ? passed : failed) };
+    [stationNpc + "Result"]: check.text + (xp ? " +" + xp + " опыта." : "") +
+      "\n" + stationNpcs[stationNpc][0] + ": «" + (check.success ? passed : failed) + "»" };
   if (flag && check.success) next = { ...next, [flag]: true };
-  const earned = { ...hero, experience: (hero.experience ?? 0) + xp };
-  if (key === "anyaTalk" && check.success) {
-    recruitStationAnya(next, earned, 0);
+  roster[index] = { ...actor, experience: (actor.experience ?? 0) + xp };
+  const party = { hero: roster[0], companions: roster.slice(1) };
+  if (key === "armorTalk" && check.success) {
+    issueWorkshopArmor(next, party.hero, party);
     return;
   }
-  saveStationDialogue(next, { hero: earned });
+  if (key === "anyaTalk" && check.success) {
+    recruitStationAnya(next, party.hero, 0, party.companions);
+    return;
+  }
+  saveStationDialogue(next, party);
 }
 
 function qualifiesForGuardJob(hero) {
-  const mediumArmor = ["metalMediumArmor", "shieldUni", "heavyStarterArmor", "plasticGuardArmor"];
+  const mediumArmor = ["metalMediumArmor", "shieldUni", "heavyStarterArmor", "plasticGuardArmor", loanedWorkshopArmor.id];
   return mediumArmor.includes(hero.equipment?.armor) && ["weapon", "secondaryWeapon"].some(slot => {
     const item = shopItems.find(weapon => weapon.id === hero.equipment?.[slot]);
     if (!item?.loading || item.loading.types.every(id => ["nails", "crossbowBolts", "flamerFuel"].includes(id))) return false;
@@ -57,7 +63,7 @@ function qualifiesForGuardJob(hero) {
   });
 }
 
-function recruitStationAnya(state, hero, cost) {
+function recruitStationAnya(state, hero, cost, companions = profile.campaign.companions ?? []) {
   const { campaign } = profile;
   if (state.anyaJoined || (campaign.companions ?? []).some(member => member.id === "station-anya")) return;
   const money = hero.resources?.money ?? 0;
@@ -75,7 +81,7 @@ function recruitStationAnya(state, hero, cost) {
   saveStationDialogue({ ...state, anyaJoined: true, anyaResult: result }, {
     inventory: sharedCampaignInventory(),
     hero: { ...hero, resources: { ...hero.resources, money: money - cost } },
-    companions: [...(campaign.companions ?? []), anya]
+    companions: [...companions, applyAnyaProfile(anya)]
   });
 }
 
@@ -94,11 +100,58 @@ function helpStationKeeper() {
     money += 10;
     return check.text + " +" + gain + " опыта, +1 A.";
   });
-  const result = checks.join(" ") + " Свободный день потрачен.";
+  const result = checks.join("\n") + "\nСмотритель: «" +
+    (money ? "Полезный вышел день. Вот твоя доля." : "Старался, вижу. В другой раз сработаемся.") + "» Свободный день потрачен.";
   saveStationDialogue({ ...dialogueState(), keeperResult: result }, {
     calendar: advanceCampaignCalendar(campaign, 1, calendar.freeDays - 1),
     hero: { ...hero, experience: (hero.experience ?? 0) + xp,
       resources: { ...hero.resources, money: (hero.resources?.money ?? 0) + money } }
+  });
+}
+
+function issueWorkshopArmor(state, hero, party = {}) {
+  if (state.armorLoan) return;
+  const stock = sharedCampaignInventory();
+  saveStationDialogue({ ...state, armorLoan: "issued" }, {
+    ...party, hero, inventory: { ...stock, [loanedWorkshopArmor.id]: 1 }
+  });
+}
+
+function settleWorkshopArmor(mode) {
+  const { campaign } = profile;
+  const { hero } = campaign;
+  const state = dialogueState();
+  if (state.armorLoan !== "due" || needsStationRoutine(campaign)) return;
+  const money = hero.resources?.money ?? 0;
+  const base = workshopArmor.price;
+  const buy = mode !== "return";
+  if (buy && money < base) return;
+  let cost = buy ? base : 0;
+  let xp = 0;
+  let checkText = "";
+  if (mode === "haggle") {
+    const skill = hero.skills?.find(item => item.id === "trade");
+    const bonus = skill ? campaignSkillValue(hero, "perception", skill) : (hero.attributes?.perception ?? 0);
+    const die = rollBetween(1, 20);
+    const total = die + bonus;
+    const percent = tradePercent(total);
+    cost = Math.round(base * (1 - percent / 100));
+    if (percent > 0) xp = technoparkExperienceAmount(hero, 5);
+    checkText = "Торговля: " + die + " + " + bonus + " = " + total +
+      " · сложность 14 · " + (percent > 0 ? "удалось" : "не удалось") +
+      " · цена " + formatMoney(cost) + (xp ? " · +" + xp + " опыта" : "") + ".\n";
+  }
+  const inventory = { ...sharedCampaignInventory() };
+  if (buy && inventory[loanedWorkshopArmor.id]) {
+    inventory[workshopArmor.id] = (inventory[workshopArmor.id] ?? 0) + inventory[loanedWorkshopArmor.id];
+  }
+  delete inventory[loanedWorkshopArmor.id];
+  const convert = member => member.equipment?.armor === loanedWorkshopArmor.id
+    ? { ...member, equipment: { ...member.equipment, armor: buy ? workshopArmor.id : null } } : member;
+  const nextHero = { ...convert(hero), experience: (hero.experience ?? 0) + xp, resources: { ...hero.resources, money: money - cost } };
+  const result = buy ? "Олег: «Договорились. Теперь броня твоя»." : "Олег: «Принял. За броню больше ничего не должен».";
+  saveStationDialogue({ ...state, armorLoan: buy ? "bought" : "returned", olegResult: checkText + result }, {
+    hero: nextHero, inventory, companions: (campaign.companions ?? []).map(convert)
   });
 }
 
@@ -125,8 +178,21 @@ function renderStationDialogue() {
   const actions = get("station-npc-actions");
   actions.replaceChildren();
   const add = (title, callback, disabled = false) => actions.append(rosterButton(title, callback, disabled || Boolean(hero.dead)));
-  const check = (title, key, skill, dc, flag, passed, failed) =>
-    add(title + " · сложность " + dc, () => stationDialogueCheck(key, skill, dc, flag, passed, failed), state[key] != null);
+  const check = (title, key, skill, dc, flag, passed, failed) => {
+    const users = stationSkillUsers(skill);
+    const row = document.createElement("div");
+    row.className = "station-dialogue-check";
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Кто выполняет проверку: " + title);
+    select.replaceChildren(...users.map(({ hero, index, skill: value }) =>
+      new Option(hero.name + " · навык " + value, String(index))));
+    const disabled = state[key] != null || !users.length || Boolean(hero.dead);
+    select.disabled = disabled || users.length < 2;
+    const button = rosterButton(title + " · сложность " + dc, () =>
+      stationDialogueCheck(key, skill, dc, flag, passed, failed, Number(select.value)), disabled);
+    row.append(select, button);
+    actions.append(row);
+  };
   const technoparkDone = campaignAchievements(campaign).has("technopark-tunnel") || campaign.technopark?.stage === "complete";
   switch (stationNpc) {
     case "molchun": {
@@ -135,7 +201,7 @@ function renderStationDialogue() {
         break;
       }
       check("Убедить Молчуна, что опыта достаточно · Разговор", "molchunTalk", "speech", 20, "molchunTrust",
-        "Молчун готов рассказать о поверхности. Продолжение — скоро.", "Молчун пока не убеждён.");
+        "Ладно, вижу, кое-что уже умеешь. О поверхности ещё поговорим. Продолжение — скоро.", "Того, что ты рассказал, пока маловато. Покажи, что умеешь, и возвращайся.");
       const missions = completedMissionCount(campaign);
       const hasCompanion = (campaign.companions ?? []).some(member => !member.dead);
       const ready = (hero.level ?? 1) >= 3 && missions >= 2 && hasCompanion;
@@ -154,25 +220,39 @@ function renderStationDialogue() {
             dimaResult: "Дима принимает героя в охрану. Работа появится в «Жизни и отдыхе»." });
         }, !qualifiesForGuardJob(hero));
         check("Убедить Диму взять в охрану · Разговор", "guardTalk", "speech", 14, "guardJob",
-          "Работа в охране открыта.", "Дима пока не готов взять тебя на пост. Можно вернуться с подходящим снаряжением.");
+          "Ладно, поставлю тебя на смену. Подойди, когда будешь готов работать.", "На пост пока не поставлю. Придёшь с бронёй и оружием — посмотрим.");
       }
       break;
     case "oleg":
-      check("Попросить экспериментальную броню · Разговор", "armorTalk", "speech", 17, "experimentalArmor",
-        "Олег согласился выделить броню. Выдача — скоро.", "Олег отказывается выдать броню.");
+      if (state.armorLoan === "due" && !needsStationRoutine(campaign)) {
+        get("station-npc-text").textContent = "«Вернулся? Давай решим, что с бронёй. Можешь вернуть её или оставить себе за " +
+          formatMoney(workshopArmor.price) + "»."; 
+        add("Вернуть броню Олегу", () => settleWorkshopArmor("return"));
+        const cannotPay = (hero.resources?.money ?? 0) < workshopArmor.price;
+        add("Выкупить броню · " + formatMoney(workshopArmor.price), () => settleWorkshopArmor("buy"), cannotPay);
+        add("Торговаться за броню · сделка обязательна", () => settleWorkshopArmor("haggle"), cannotPay);
+        break;
+      }
+      if (!state.armorLoan && state.experimentalArmor) {
+        add("Забрать обещанную среднюю металлическую броню", () => issueWorkshopArmor(state, hero));
+      } else if (!state.armorLoan) {
+        check("Попросить экспериментальную броню · Разговор", "armorTalk", "speech", 17, "experimentalArmor",
+          "Ладно, дам средний металлический доспех на одну вылазку. После вернёшь или выкупишь.",
+          "Такую броню кому попало не выдаю. Пока обойдёшься своим снаряжением.");
+      }
       if (state.engineerJob) add("Работа инженером доступна", null, true);
       else {
         check("Блеснуть инженерией", "engineerTest", "engineering", 17, "engineerJob",
-          "Работа инженером открыта.", state.gunsmithTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "Инженерная проверка не удалась.");
+          "Вижу, руки на месте. Возьму в цех инженером.", state.gunsmithTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С этим узлом пока не справился. Можешь показать, как работаешь с оружием.");
         check("Блеснуть оружейным делом", "gunsmithTest", "gunsmithing", 17, "engineerJob",
-          "Работа инженером открыта.", state.engineerTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "Проверка оружейного дела не удалась.");
+          "Вижу, руки на месте. Возьму в цех инженером.", state.engineerTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С оружием пока не убедил. Если знаешь технику, покажи на верстаке.");
       }
       break;
     case "keeper":
       add("Помочь на станции · 1 свободный день", helpStationKeeper,
         needsStationRoutine(campaign) || campaignCalendar(campaign).freeDays < 1);
       check("Обсудить жилищные условия · Разговор", "housingTalk", "speech", 18, "housingApproved",
-        "Смотритель согласен рассмотреть улучшение жилья. Новые условия — скоро.", "Смотритель пока не готов менять условия.");
+        "Запишу тебя на рассмотрение. Как освободится место, поговорим. Новые условия — скоро.", "Пока с местами туго. Оставайся там, где поселился.");
       if (technoparkDone) add("Другие задания · скоро", null, true);
       break;
     case "anya":
@@ -181,7 +261,7 @@ function renderStationDialogue() {
       else if (state.anyaTalk === false) add("Погасить долг аптекарю · 150 A", () => recruitStationAnya(state, hero, 150),
         (hero.resources?.money ?? 0) < 1500);
       else check("Предложить Ане вступить в команду · Разговор", "anyaTalk", "speech", 15, null,
-        "Аня согласна отправиться с тобой.", "Аня пока отказывается. Можно погасить её долг аптекарю за 150 A.");
+        "Хорошо, я пойду с тобой. Только дай собрать сумку.", "Я бы пошла, но должна аптекарю 150 A. Пока долг висит, уйти не могу.");
       break;
   }
 }
@@ -194,6 +274,10 @@ for (const button of get("station-walk-npcs").querySelectorAll("button")) {
     get("station-scene-title").focus({ preventScroll: true });
   };
 }
+
+
+
+
 
 
 

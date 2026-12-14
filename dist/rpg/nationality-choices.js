@@ -74,7 +74,11 @@ const nationalityChoices = [
       "male": "Андрей",
       "female": "Марина"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "thermalArmor": 20,
+      "evasion": -5
+    }
   },
   {
     "id": "saratov_diplomat",
@@ -85,7 +89,10 @@ const nationalityChoices = [
       "male": "Станислав",
       "female": "Виолетта"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "volgograd_farmer",
@@ -129,7 +136,11 @@ const nationalityChoices = [
       "male": "И-горь",
       "female": "Татьишка"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "armor": 10,
+      "accuracy": -5
+    }
   },
   {
     "id": "tula_gunsmith",
@@ -140,7 +151,10 @@ const nationalityChoices = [
       "male": "Семён",
       "female": "Ульяна"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "pistolAccuracy": 5
+    }
   },
   {
     "id": "novosibirsk_academic",
@@ -185,7 +199,10 @@ const nationalityChoices = [
       "male": "Бато",
       "female": "Саяна"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "thermalArmor": -30
+    }
   },
   {
     "id": "azerbaijan_trader",
@@ -218,7 +235,11 @@ const nationalityChoices = [
       "male": "Максим",
       "female": "Арина"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "thermalArmor": 10,
+      "radiationProtection": 2
+    }
   },
   {
     "id": "usa_survivor",
@@ -240,7 +261,10 @@ const nationalityChoices = [
       "male": "Уильям",
       "female": "Джейн"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "pistolAccuracy": 5
+    }
   },
   {
     "id": "english_detective",
@@ -262,7 +286,11 @@ const nationalityChoices = [
       "male": "Эдвард",
       "female": "Элеонора"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": -5,
+      "accuracy": 5
+    }
   },
   {
     "id": "arab_skirmisher",
@@ -273,7 +301,10 @@ const nationalityChoices = [
       "male": "Халид",
       "female": "Надия"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "meleeAccuracy": 5
+    }
   },
   {
     "id": "arab_demolitionist",
@@ -295,7 +326,10 @@ const nationalityChoices = [
       "male": "Ачол",
       "female": "Наоми"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "armor": 15
+    }
   },
   {
     "id": "belarus_stalwart",
@@ -317,7 +351,11 @@ const nationalityChoices = [
       "male": "Рафаэл",
       "female": "Камила"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": 5,
+      "rangedAccuracy": -5
+    }
   },
   {
     "id": "greek_talent",
@@ -350,7 +388,10 @@ const nationalityChoices = [
       "male": "Мойша",
       "female": "Саарэ"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "egypt_sunwalker",
@@ -372,7 +413,10 @@ const nationalityChoices = [
       "male": "Арун",
       "female": "Пурия"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "spain_dancer",
@@ -394,7 +438,10 @@ const nationalityChoices = [
       "male": "Хавьер",
       "female": "Кармен"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "italy_vendetta",
@@ -440,7 +487,10 @@ const nationalityChoices = [
       "male": "Лян",
       "female": "Линь"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": 10
+    }
   },
   {
     "id": "korea_prepared",
@@ -452,7 +502,13 @@ const nationalityChoices = [
       "female": "Ынхи"
     },
     "startingMoney": 0,
-    "experiencePenalty": 10
+    "experiencePenalty": 10,
+    "combatStats": {
+      "armor": 10,
+      "thermalArmor": 10,
+      "radiationProtection": 1,
+      "accuracy": 5
+    }
   },
   {
     "id": "latin_adventurer",
@@ -485,7 +541,10 @@ const nationalityChoices = [
       "male": "Бат",
       "female": "Саруул"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -10
+    }
   },
   {
     "id": "freed_prisoner",
@@ -497,7 +556,11 @@ const nationalityChoices = [
       "female": "Аиша"
     },
     "startingMoney": 0,
-    "experiencePenalty": 15
+    "experiencePenalty": 15,
+    "combatStats": {
+      "armor": 10,
+      "thermalArmor": 10
+    }
   },
   {
     "id": "germany_traditionalist",
@@ -530,7 +593,10 @@ const nationalityChoices = [
       "male": "Эрик",
       "female": "Фрейя"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": -5
+    }
   },
   {
     "id": "portugal_sailor",
@@ -541,7 +607,10 @@ const nationalityChoices = [
       "male": "Тьягу",
       "female": "Инеш"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": 5
+    }
   },
   {
     "id": "russian_pilgrim",
@@ -552,7 +621,10 @@ const nationalityChoices = [
       "male": "Фёдор",
       "female": "Евдокия"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "nigeria_tracker",
@@ -564,7 +636,10 @@ const nationalityChoices = [
       "female": "Н-нека"
     },
     "startingMoney": 0,
-    "experiencePenalty": 10
+    "experiencePenalty": 10,
+    "combatStats": {
+      "radiationProtection": 2
+    }
   },
   {
     "id": "poland_risk",
@@ -586,7 +661,10 @@ const nationalityChoices = [
       "male": "Такая",
       "female": "Айяна"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": 5
+    }
   },
   {
     "id": "soviet_veteran",
@@ -597,7 +675,10 @@ const nationalityChoices = [
       "male": "Григорий",
       "female": "Зинаида"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": 5
+    }
   },
   {
     "id": "yakut_hunter",
@@ -619,7 +700,10 @@ const nationalityChoices = [
       "male": "Люк",
       "female": "Жюли"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "accuracy": -5
+    }
   },
   {
     "id": "france_marksman",
@@ -642,7 +726,10 @@ const nationalityChoices = [
       "female": "Рада"
     },
     "startingMoney": 0,
-    "experiencePenalty": 15
+    "experiencePenalty": 15,
+    "combatStats": {
+      "evasion": 5
+    }
   },
   {
     "id": "roma_finder",
@@ -664,7 +751,11 @@ const nationalityChoices = [
       "male": "Леон",
       "female": "Урсула"
     },
-    "startingMoney": 30
+    "startingMoney": 30,
+    "combatStats": {
+      "evasion": -7,
+      "accuracy": 5
+    }
   },
   {
     "id": "estonia_delayed",
@@ -697,7 +788,10 @@ const nationalityChoices = [
       "male": "Харуто",
       "female": "Акико"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": 5
+    }
   },
   {
     "id": "japan_ninja",
@@ -720,7 +814,10 @@ const nationalityChoices = [
       "male": "Арам",
       "female": "Анаит"
     },
-    "startingMoney": 0
+    "startingMoney": 0,
+    "combatStats": {
+      "evasion": -5
+    }
   },
   {
     "id": "chechen_wrestler",
@@ -732,7 +829,10 @@ const nationalityChoices = [
       "female": "Мадина"
     },
     "startingMoney": 0,
-    "experiencePenalty": 10
+    "experiencePenalty": 10,
+    "combatStats": {
+      "meleeAccuracy": 5
+    }
   },
   {
     "id": "kabarda_negotiator",
