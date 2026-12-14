@@ -171,6 +171,7 @@ function needsStationRoutine(campaign) {
 }
 
 function openCampaign() {
+  if (profile.campaign.pendingRecipe) tickStationCraft();
   if (!profile.campaign.knownRecipes || profile.campaign.recipeStock?.cycle !== Math.floor(campaignCalendar(profile.campaign).elapsedDays / 14)) {
     const campaign = profile.campaign;
     save({ ...profile, campaign: { ...campaign, ...campaignRecipeState(campaign) } });
@@ -549,8 +550,10 @@ function recipeShopItems(campaign) {
   return Object.values(campaignRecipes).flat().filter(recipe => offered.has(recipe.id) && !known.has(recipe.id))
     .map(recipe => ({
       ...recipe, recipe: true, stack: false, price: recipeBasePrice(recipe.dc), icon: recipeBookIcon,
-      title: "Рецепт: " + recipe.title,
-      description: "Сложность " + recipe.dc + ". " + recipe.effect + " После покупки рецепт появится в «Улучшении»."
+      title: "Рецепт: " + (stationCraftPlans[recipe.id]?.title ?? recipe.title),
+      description: "Сложность " + recipe.dc + ". " + (stationCraftPlans[recipe.id]?.effect ?? recipe.effect) +
+        (stationCraftPlans[recipe.id] ? " После покупки рецепт появится в «Улучшении»." :
+          " Черновик. После покупки появится в «Улучшении», запуск пока недоступен.")
     }));
 }
 
@@ -565,23 +568,172 @@ function renderStationImprovements() {
   );
   const known = new Set(profile.campaign.knownRecipes ?? []);
   const list = get("station-recipe-counts");
+  const expanded = new Set([...list.querySelectorAll("details[open]")].map(details => details.dataset.skill));
   list.replaceChildren(...Object.entries(campaignRecipes).map(([skill, recipes]) => {
     const [, title] = skillGroups["civil-skills"].find(([id]) => id === skill);
     const row = document.createElement("li");
     const details = document.createElement("details");
+    details.dataset.skill = skill;
+    details.open = expanded.has(skill);
     const heading = document.createElement("summary");
     const available = recipes.filter(recipe => known.has(recipe.id));
     heading.textContent = title + " · " + available.length;
     details.append(heading);
     for (const recipe of available) {
       const entry = document.createElement("p");
-      entry.textContent = recipe.title + " · Сложность " + recipe.dc + ". " + recipe.effect;
       details.append(entry);
+      const plan = stationCraftPlans[recipe.id];
+      entry.textContent = (plan?.title ?? recipe.title) + " · Сложность " + recipe.dc + ". " + (plan?.effect ?? recipe.effect);
+      if (plan) details.append(stationCraftControls(recipe, plan));
+      else entry.append(" · Черновик");
     }
     row.append(details);
     return row;
   }));
   renderStationSalvage();
+  renderStationCraftProgress();
+}
+
+const stationCraftDuration = 4000;
+let stationCraftTimer;
+
+function stationCraftQuote(recipe, plan, targetId) {
+  const inventory = sharedCampaignInventory();
+  const target = targetId ? tradeInventoryItem(targetId) : null;
+  const upgrade = target && inventory[targetId] > 0 && plan.upgrade?.(target);
+  if (plan.upgrade && !upgrade) return null;
+  const practitioner = stationSkillUsers(recipe.skill)
+    .find(({ hero }) => hero.skills?.some(skill => skill.id === recipe.skill));
+  const supplies = { ...plan.supplies, ...upgrade?.supplies };
+  const missing = Object.entries(supplies).map(([id, quantity]) => [id, Math.max(0, quantity - (inventory[id] ?? 0))])
+    .filter(([, quantity]) => quantity > 0);
+  const suppliesCost = missing.reduce((total, [id, quantity]) => total + tradePurchaseItem(id).price * quantity, 0);
+  const fee = upgrade?.fee ?? 0;
+  const dc = upgrade?.dc ?? recipe.dc;
+  return { practitioner, supplies, missing, suppliesCost, fee, dc, output: upgrade?.output ?? plan.output };
+}
+
+function stationCraftUpgrade(item, effect, supplyId, percentage) {
+  if ((item.craftEffects?.length ?? 0) >= stationItemUpgradeLimit(item)) return null;
+  const next = craftedEquipment.find(candidate => candidate.craftBase === (item.baseId ?? item.id) &&
+    candidate.craftEffects.length === (item.craftEffects?.length ?? 0) + 1 &&
+    candidate.craftEffects.includes(effect) && !item.craftEffects?.includes(effect) &&
+    (item.craftEffects ?? []).every(previous => candidate.craftEffects.includes(previous)));
+  if (!next) return null;
+  return { output: { [stationItemId(next.id, item.quality, item.lootRarity)]: 1 },
+    supplies: supplyId ? { [supplyId]: Math.ceil((item.originalValue ?? item.baseValue ?? item.price) * percentage / 1000) } : {} };
+}
+
+function stationCraftControls(recipe, plan) {
+  const controls = document.createElement("div");
+  const targets = document.createElement("select");
+  if (plan.upgrade) {
+    targets.setAttribute("aria-label", "Предмет для улучшения");
+    targets.append(new Option("Выберите предмет", ""));
+    for (const [id, quantity] of Object.entries(sharedCampaignInventory())) {
+      const item = tradeInventoryItem(id);
+      if (quantity > 0 && item && plan.upgrade(item)) targets.append(new Option(item.title, id));
+    }
+    controls.append(targets);
+  }
+  const preview = document.createElement("p");
+  const launch = rosterButton("Запустить", () => startStationCraft(recipe, plan, targets.value));
+  controls.append(preview, launch);
+  const update = () => {
+    const quote = stationCraftQuote(recipe, plan, targets.value);
+    if (!quote) {
+      preview.textContent = "Сначала выберите предмет из общего инвентаря.";
+      launch.disabled = true;
+      return;
+    }
+    const { practitioner, missing, suppliesCost, fee, dc } = quote;
+    const money = profile.campaign.hero.resources?.money ?? 0;
+    preview.textContent = [
+      plan.hours + " ч", "сложность " + dc,
+      ...Object.entries(quote.supplies).map(([id, quantity]) => shopItems.find(item => item.id === id).title + " ×" + quantity),
+      practitioner ? practitioner.hero.name + " (навык " + practitioner.skill + "), шанс " +
+        (5 * Math.max(0, Math.min(20, 21 + practitioner.skill - dc))) + "%" : "Нужен герой с изученным навыком",
+      ...(missing.length ? ["Докупить: " + missing.map(([id, qty]) =>
+        shopItems.find(item => item.id === id).title + " ×" + qty).join(", ") + " за " + formatMoney(suppliesCost)] : []),
+      ...(fee ? ["Работа: " + formatMoney(fee)] : []),
+      ...(stationSalvageHours() < plan.hours ? ["Не хватает часов"] : []),
+      ...(suppliesCost + fee > 0 && money < suppliesCost + fee ? ["Не хватает патронов"] : [])
+    ].join(" · ");
+    launch.textContent = missing.length ? "Докупить за " + formatMoney(suppliesCost) + " и запустить" : "Запустить";
+    launch.disabled = Boolean(profile.campaign.pendingRecipe) || !practitioner || stationSalvageHours() < plan.hours ||
+      (suppliesCost + fee > 0 && money < suppliesCost + fee);
+  };
+  targets.addEventListener("change", update);
+  update();
+  return controls;
+}
+
+function startStationCraft(recipe, plan, targetId) {
+  const { campaign } = profile;
+  if (campaign.pendingRecipe || !campaign.knownRecipes?.includes(recipe.id)) return;
+  const quote = stationCraftQuote(recipe, plan, targetId);
+  const hours = stationSalvageHours();
+  const money = campaign.hero.resources?.money ?? 0;
+  const cost = quote ? quote.suppliesCost + quote.fee : 0;
+  if (!quote?.practitioner || hours < plan.hours || (cost > 0 && money < cost)) return;
+  const inventory = { ...sharedCampaignInventory() };
+  for (const [id, quantity] of Object.entries(quote.supplies)) {
+    const left = (inventory[id] ?? 0) - quantity;
+    if (left > 0) inventory[id] = left;
+    else delete inventory[id];
+  }
+  if (targetId && --inventory[targetId] === 0) delete inventory[targetId];
+  const { hero, index, skill } = quote.practitioner;
+  const check = technoparkCheckResult(hero.name, skill, quote.dc);
+  const pendingRecipe = { title: plan.title ?? recipe.title, endsAt: Date.now() + stationCraftDuration, targetId,
+    check, output: quote.output, index, actorId: hero.id,
+    experience: check.success ? technoparkExperienceAmount(hero, technoparkSkillExperience) : 0 };
+  if (!save({ ...profile, campaign: { ...campaign, pendingRecipe, recipeResult: null, inventory,
+    hero: { ...campaign.hero, resources: { ...campaign.hero.resources, money: money - cost } },
+    stationLife: { ...campaign.stationLife, improvementHours: hours - plan.hours } } })) return;
+  refreshGameToolbar();
+  renderStationImprovements();
+  tickStationCraft();
+}
+
+function renderStationCraftProgress() {
+  const { pendingRecipe, recipeResult } = profile.campaign;
+  get("station-craft-progress").hidden = !pendingRecipe;
+  if (pendingRecipe) {
+    get("station-craft-label").textContent = pendingRecipe.title;
+    get("station-craft-bar").value = Math.max(0, stationCraftDuration - (pendingRecipe.endsAt - Date.now()));
+  }
+  get("station-craft-result").textContent = recipeResult ?? "";
+}
+
+function tickStationCraft() {
+  clearTimeout(stationCraftTimer);
+  const campaign = profile.campaign;
+  const pending = campaign?.pendingRecipe;
+  if (!pending) return;
+  renderStationCraftProgress();
+  const remaining = pending.endsAt - Date.now();
+  if (remaining > 0) {
+    stationCraftTimer = setTimeout(tickStationCraft, Math.min(100, remaining));
+    return;
+  }
+  const output = pending.check.success ? pending.output : pending.targetId ? { [pending.targetId]: 1 } : {};
+  const inventory = { ...sharedCampaignInventory() };
+  for (const [id, quantity] of Object.entries(output)) inventory[id] = (inventory[id] ?? 0) + quantity;
+  const roster = stationRoster();
+  const actor = roster[pending.index];
+  const experience = actor && actor.id === pending.actorId ? pending.experience : 0;
+  if (experience) roster[pending.index] = { ...actor, experience: (actor.experience ?? 0) + experience };
+  const received = Object.entries(output).map(([id, quantity]) => (stationItem(id)?.title ?? id) + " ×" + quantity);
+  const recipeResult = pending.title + " · " + pending.check.text +
+    (pending.check.success && received.length ? " Получено: " + received.join(", ") + "." : "") +
+    (!pending.check.success && pending.targetId ? " Предмет возвращён в инвентарь." : "") +
+    (experience ? " +" + experience + " опыта." : "");
+  if (!save({ ...profile, campaign: {
+    ...campaign, pendingRecipe: null, recipeResult, inventory, hero: roster[0], companions: roster.slice(1)
+  } })) return;
+  if (activeScreen === "campaign") openStationScene(currentStationScene);
+  else renderStationCraftProgress();
 }
 
 const salvageDifficulty = 14;
@@ -594,18 +746,19 @@ function stationSalvageOptions() {
   return Object.entries(sharedCampaignInventory()).flatMap(([id, quantity]) => {
     const item = tradeInventoryItem(id);
     if (!item || quantity < 1) return [];
-    const trophy = drawTechnoparkReward.item(id);
+    const baseId = item.craftBase ?? item.baseId ?? id;
+    const trophy = drawTechnoparkReward.item(baseId);
     const skills = [];
     if ([shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy]
-      .some(group => group.some(entry => entry.id === id)) || trophy?.type === "weapon") skills.push("gunsmithing");
-    if (shopCatalog.armor.some(entry => entry.id === id) || trophy?.type === "body") skills.push("science");
-    if (engineeringSalvageItems.has(id)) skills.push("engineering");
+      .some(group => group.some(entry => entry.id === baseId)) || trophy?.type === "weapon") skills.push("gunsmithing");
+    if (shopCatalog.armor.some(entry => entry.id === baseId) || trophy?.type === "body") skills.push("science");
+    if (engineeringSalvageItems.has(baseId)) skills.push("engineering");
     return skills.map(skill => ({ key: skill + ":" + id, item, skill }));
   });
 }
 
 function salvageYield(item, success) {
-  return Math.floor((item.baseValue ?? item.price) / (success ? 20 : 40));
+  return Math.floor((item.originalValue ?? item.baseValue ?? item.price) / (success ? 20 : 40));
 }
 
 function renderStationSalvage() {
@@ -664,7 +817,7 @@ function formatHeroPercent(value) {
 
 function heroSheetCombatStats(hero) {
   const nationality = nationalityChoices.find(option => option.id === hero.nationality)?.combatStats ?? {};
-  const gear = ["armor", "helmet", "protective"].map(slot => shopItems.find(item => item.id === hero.equipment?.[slot])?.combatStats ?? {});
+  const gear = ["armor", "helmet", "protective"].map(slot => stationItem(hero.equipment?.[slot])?.combatStats ?? {});
   const sum = key => gear.reduce((total, item) => total + (item[key] ?? 0), 0);
   const cap = Math.min(...gear.map(item => item.evasionBonusCap ?? Infinity));
   const evasionBonus = 7.5 * (hero.attributes?.agility ?? 0) +
@@ -672,6 +825,7 @@ function heroSheetCombatStats(hero) {
   return {
     nationality,
     physical: Math.max(0, sum("armor") + (nationality.armor ?? 0)),
+    headArmor: sum("headArmor"),
     thermal: Math.max(0, sum("thermalArmor") + (nationality.thermalArmor ?? 0)),
     radiation: Math.max(0, (hero.radiationProtection ?? 0) + sum("radiationProtection") + (nationality.radiationProtection ?? 0)),
     evasion: Math.max(0, Math.min(100, 35 + Math.min(cap, evasionBonus))),
@@ -685,7 +839,7 @@ function heroSkillAccuracyLabel(hero, combat, id, value) {
     (["lightWeapons", "heavyWeapons"].includes(id) ? nationality.rangedAccuracy ?? 0 : 0) +
     (id === "melee" ? nationality.meleeAccuracy ?? 0 : 0);
   const matching = ["weapon", "secondaryWeapon"].flatMap((slot, index) => {
-    const item = shopItems.find(option => option.id === hero.equipment?.[slot]);
+    const item = stationItem(hero.equipment?.[slot]);
     const stats = item?.combatStats;
     if (!stats?.combat) return [];
     const skill = stats.combat === "melee" ? "melee" : stats.weaponClass === "heavy" ? "heavyWeapons" : "lightWeapons";
@@ -717,6 +871,7 @@ function renderStationHero(hero) {
   const stats = attributes.map(([key, title]) => [title, hero.attributes?.[key] ?? "—"]);
   stats.push(["РАД-защита", combat.radiation], ["Уклонение", formatHeroPercent(combat.evasion)],
     ["Физ. / терм. защита", combat.physical + " / " + combat.thermal],
+    ...(combat.headArmor ? [["Защита головы", combat.headArmor]] : []),
     ["Движение", heroHexMovement(hero) + " кл."]);
   renderList("station-hero-stats", stats);
   get("station-hero-nationality-effects").textContent = hero.id === "station-anya" ?
@@ -761,15 +916,16 @@ function renderQuickEquipment(hero) {
   get("hero-quick-count").textContent = "Быстрых ячеек: " + count;
   const slots = Array.from({ length: count }, (_, index) => equipment?.slots?.[index] ?? "");
   const knives = shopCatalog.melee.filter(item => ["knife", "kaBar"].includes(item.id));
-  const supplies = [...shopCatalog.grenades, ...shopCatalog.medicine, ...shopCatalog.pistols, ...knives];
+  const allowed = new Set([...shopCatalog.grenades, ...shopCatalog.medicine, ...shopCatalog.pistols, ...knives].map(item => item.id));
   const stock = sharedCampaignInventory();
   get("hero-quick-slots").replaceChildren(...slots.map((current, index) => {
     const field = document.createElement("select");
     field.setAttribute("aria-label", "Быстрая ячейка " + (index + 1));
-    const available = supplies.filter(item => item.id === current || stock[item.id] > 0);
+    const available = [...new Set([...Object.keys(stock), current])].map(stationItem).filter(item => item && allowed.has(item.baseId));
     field.replaceChildren(new Option("Ячейка " + (index + 1) + " · пусто", ""),
       ...available.map(item => new Option(item.title, item.id)));
     field.value = available.some(item => item.id === current) ? current : "";
+    applyStationItemColor(field, stationItem(field.value));
     field.onchange = () => {
       const updated = [...slots];
       updated[index] = field.value;
@@ -826,10 +982,11 @@ function renderSharedInventory(containerId = "station-hero-inventory") {
         return cell;
       }
       const [id, count] = entry;
-      const item = shopItems.find(option => option.id === id);
+      const item = stationItem(id);
       const trophy = Object.values(profile.campaign.technopark?.lootRewards ?? {}).flatMap(reward => reward.items).find(row => row.item === id);
       cell.title = (item?.title ?? trophy?.title ?? id) + " ×" + count;
       cell.setAttribute("aria-label", cell.title);
+      applyStationItemColor(cell, item);
       cell.append(shopIcon(item ?? { icon: "M5 8h14v12H5zM8 8V5h8v3" }));
       const quantity = document.createElement("span");
       quantity.textContent = "×" + count;
@@ -1120,22 +1277,28 @@ function acquireRosterPerk(id, paid) {
 }
 
 function renderEquippedSlots(hero) {
-  const weapons = [shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy].flat();
+  const weapons = [...shopCatalog.melee, ...shopCatalog.pistols, ...shopCatalog.light, ...shopCatalog.heavy,
+    ...craftedEquipment.filter(item => item.craftEffects.includes("grip") || item.craftEffects.includes("sharpened"))];
   const stock = sharedCampaignInventory();
   const slotTypes = [
     ["weapon", "Основное оружие", weapons],
     ["secondaryWeapon", "Второе оружие", weapons],
-    ["armor", "Броня", [...shopCatalog.armor, loanedWorkshopArmor]],
+    ["armor", "Броня", [...shopCatalog.armor, loanedWorkshopArmor,
+      ...craftedEquipment.filter(item => item.craftEffects.includes("motionSensor"))]],
     ["helmet", "Шлем", shopCatalog.helmets],
-    ["protective", "Защитный костюм", shopCatalog.gear.filter(item => !item.quickSlots && !item.bulk)]
+    ["protective", "Защитный костюм", shopCatalog.gear.filter(item => !item.quickSlots && !item.bulk && !item.craftOnly)]
   ];
   get("hero-equipped-slots").replaceChildren(...slotTypes.map(([key, title, catalog]) => {
     const label = document.createElement("label");
     label.textContent = title;
     const field = document.createElement("select");
-    const available = catalog.filter(item => stock[item.id] > 0 || item.id === hero.equipment?.[key]);
+    const ids = new Set(catalog.map(item => item.id));
+    const available = [...new Set([...Object.keys(stock), hero.equipment?.[key]])].map(stationItem)
+      .filter(item => item && ids.has(item.variantId ?? item.id));
     field.replaceChildren(new Option("Пусто", ""), ...available.map(item => new Option(item.title, item.id)));
     field.value = available.some(item => item.id === hero.equipment?.[key]) ? hero.equipment[key] : "";
+    applyStationItemColor(field, stationItem(field.value));
+    for (const option of field.options) applyStationItemColor(option, stationItem(option.value));
     field.disabled = !available.length;
     field.onchange = () => updateRosterHero(selectedRosterIndex, current => {
       const equipment = { ...current.equipment, [key]: field.value || null };
@@ -1306,7 +1469,7 @@ function displaySavedTechnopark(mission, bannerShown = false) {
 }
 
 function heroHexMovement(hero) {
-  const armor = shopItems.find(item => item.id === hero.equipment?.armor);
+  const armor = stationItem(hero.equipment?.armor);
   const penalty = armor?.armorClass === "heavy" ? 2 : armor?.armorClass === "medium" ? 1 : 0;
   const bonus = heroPerks(hero).some(id => id === "assault-10" || id === "heavy-tank-16") ? 1 : 0;
   return 4 - penalty + bonus;
@@ -1320,7 +1483,8 @@ function technoparkBattle(mission, kind, changes) {
   let distanceFromHero = 5;
   if (rats) {
     const stealth = rollBetween(1, 20) + 4;
-    const awareness = technoparkSkillCheck("awareness", stealth);
+    const armor = stationItem(character.equipment?.armor);
+    const awareness = technoparkSkillCheck("awareness", stealth, armor?.movingThreatDetection ?? 0);
     distanceFromHero = awareness.success ? 4 : 2;
     if (awareness.success) changes = { ...changes, ...technoparkCheckExperience(true, changes?.hero ?? character) };
     checks = [...checks, "Крысы: Скрытность " + stealth + ". " + awareness.text +
@@ -1355,14 +1519,14 @@ function technoparkBattle(mission, kind, changes) {
   } : changes);
 }
 
-function technoparkSkillCheck(id, dc) {
+function technoparkSkillCheck(id, dc, equipmentBonus = 0) {
   const { hero, stationLife } = profile.campaign;
   const [, , attribute] = skillGroups["civil-skills"].find(([key]) => key === id);
   const bonus = skillCheckValue(hero, id);
   const effects = stationLife?.missionEffects;
   const restBonus = Number(effects?.restSkills?.includes(id) ?? false) + Number(effects?.restAttribute === attribute);
   const [, title] = skillGroups["civil-skills"].find(([key]) => key === id);
-  return technoparkCheckResult(hero.name + " · " + title, bonus + restBonus + (effects?.actions ?? 0), dc);
+  return technoparkCheckResult(hero.name + " · " + title, bonus + restBonus + (effects?.actions ?? 0) + equipmentBonus, dc);
 }
 
 function technoparkCheckResult(title, bonus, dc) {
@@ -1513,8 +1677,11 @@ function searchTechnoparkLoot(flag) {
   if (mission[flag]) return;
   const reward = drawTechnoparkReward({ int: rollBetween });
   const inventory = { ...sharedCampaignInventory() };
-  for (const row of reward.items) inventory[row.item] = (inventory[row.item] ?? 0) + row.qty;
-  const labels = reward.items.map(row => row.title + " ×" + row.qty);
+  const labels = reward.items.map(row => {
+    const id = stationItemId(row.item, row.quality, row.rarity);
+    inventory[id] = (inventory[id] ?? 0) + row.qty;
+    return (stationItem(id)?.title ?? row.title) + " ×" + row.qty;
+  });
   if (reward.money) labels.push(formatMoney(reward.money));
   saveTechnopark({ ...mission, [flag]: true, loot: { ...mission.loot, [flag]: "Найдено: " + labels.join(", ") + "." },
     lootRewards: { ...mission.lootRewards, [flag]: reward }
@@ -1651,7 +1818,7 @@ function openTechnopark() {
   if (activeScreen !== "technopark") show("technopark", "technopark-title");
 }
 
-const technoparkMedicines = { bandage: [10, 30], dressingKit: [20, 50], medicKit: [30, 80], doctorKit: [40, 100] };
+const technoparkMedicines = { bandage: [10, 30], sterileBandage: [10, 20], dressingKit: [20, 50], medicKit: [30, 80], doctorKit: [40, 100] };
 
 function technoparkMaxHealth() {
   const { hero, stationLife } = profile.campaign;
@@ -1707,8 +1874,8 @@ function healAfterTechnoparkFight(id) {
 function technoparkWeapons() {
   const { hero } = profile.campaign;
   const equipped = ["weapon", "secondaryWeapon"].flatMap(slot => {
-    const item = shopItems.find(option => option.id === hero.equipment?.[slot] && option.hex);
-    return item ? [{ ...item, slot }] : [];
+    const item = stationItem(hero.equipment?.[slot]);
+    return item?.hex ? [{ ...item, slot }] : [];
   });
   return [{ id: "unarmed", slot: "unarmed", title: "Удар в ближнем бою",
     hex: { min: 35, max: 35, reach: 1, strengthMultiplier: 5 } }, ...equipped];
@@ -2025,14 +2192,13 @@ function technoparkStrength() {
 
 function technoparkMeleeOption(weapons) {
   return weapons.find(item => item.slot !== "unarmed" && !item.loading) ??
-    shopCatalog.melee.find(item => ["knife", "kaBar"].includes(item.id) &&
-      profile.campaign.hero.quickEquipment?.slots?.includes(item.id));
+    profile.campaign.hero.quickEquipment?.slots?.map(stationItem).find(item => ["knife", "kaBar"].includes(item?.baseId));
 }
 
 function technoparkBurstRules(item) {
   return { shots: item.hex.fullBurst ? item.hex.shots : 0,
     burstStandardAction: heroPerks(profile.campaign.hero).includes("assault-40") &&
-      [...shopCatalog.pistols, ...shopCatalog.light].some(weapon => weapon.id === item.id) };
+      [...shopCatalog.pistols, ...shopCatalog.light].some(weapon => weapon.id === (item.baseId ?? item.id)) };
 }
 
 function technoparkHexAction(q, r) {
@@ -2091,7 +2257,7 @@ function technoparkHexAction(q, r) {
     const loadedAmmo = shopCatalog.ammo.find(entry => entry.id === current.loadedWeapons?.[item.slot]?.ammo);
     const aimPart = item.loading && !item.hex.flame && !loadedAmmo?.bodyOnly ? (mission.aimTarget ?? "body") : "body";
     const penalty = item.loading ? rangePenalty(cells, item.hex.range, mission.lighting ?? "lamps").penalty : 0;
-    const skillId = !item.loading ? "melee" : shopCatalog.heavy.some(w => w.id === item.id) ? "heavyWeapons" : "lightWeapons";
+    const skillId = !item.loading ? "melee" : shopCatalog.heavy.some(w => w.id === (item.baseId ?? item.id)) ? "heavyWeapons" : "lightWeapons";
     const skill = current.skills?.find(entry => entry.id === skillId);
     const rating = skill ? campaignSkillValue(current, null, skill) : 0;
     const chance = Math.max(0, Math.min(100, 75 + 5 * rating + (item.hex.accuracy ?? 0) + (loadedAmmo?.accuracyBonus ?? 0) +
@@ -2748,15 +2914,82 @@ const shopSections = [
   ["Оружие", affordableWeapons([...shopCatalog.melee, ...shopCatalog.pistols, ...shopCatalog.light])],
   ["Тяжёлое и прочее", affordableWeapons(shopCatalog.heavy)],
   ["Броня", shopCatalog.armor],
-  ["Шлемы", shopCatalog.helmets],
-  ["Gear и патроны", [...shopCatalog.gear, ...shopCatalog.ammo]],
-  ["Гранаты и медицина", [...shopCatalog.grenades, ...shopCatalog.medicine]]
+  ["Шлемы", shopCatalog.helmets.filter(item => !item.craftOnly)],
+  ["Gear и патроны", [...shopCatalog.gear.filter(item => !item.craftOnly), ...shopCatalog.ammo]],
+  ["Гранаты и медицина", [...shopCatalog.grenades, ...shopCatalog.medicine.filter(item => !item.craftOnly)]]
 ];
 const workshopArmor = shopCatalog.armor.find(item => item.id === "metalMediumArmor");
 const loanedWorkshopArmor = {
   ...workshopArmor, id: "olegLoanArmor", title: workshopArmor.title + " · заём Олега"
 };
-const shopItems = [...Object.values(shopCatalog).flat(), loanedWorkshopArmor];
+function craftedEquipmentVariant(base, craftEffects, label, description, changes) {
+  return { ...base, ...changes, craftBase: base.id, baseId: base.id, craftEffects,
+    id: base.id + ":" + craftEffects.join("+"), title: label,
+    description: base.description + " " + description };
+}
+
+const craftedEquipment = [
+  ...shopCatalog.melee.filter(item => item.hex).flatMap(item => {
+    const grip = { ...item.hex, accuracy: (item.hex.accuracy ?? 0) + 5 };
+    const accuracy = { ...item.combatStats, accuracyBonus: (item.combatStats?.accuracyBonus ?? 0) + 5 };
+    const damage = { min: item.hex.min + 8, max: item.hex.max + 8 };
+    return [
+      craftedEquipmentVariant(item, ["grip"], item.title + " с обмоткой", "+5 п.п. к точности ближней атаки.",
+        {hex: grip, combatStats: accuracy}),
+      craftedEquipmentVariant(item, ["sharpened"], "Заточенный «" + item.title + "»", "+8 урона за ближнее попадание.",
+        {hex: { ...item.hex, ...damage }}),
+      craftedEquipmentVariant(item, ["grip", "sharpened"], "Заточенный «" + item.title + "» с обмоткой",
+        "+5 п.п. к точности ближней атаки и +8 урона за попадание.",
+        {hex: { ...grip, ...damage }, combatStats: accuracy})
+    ];
+  }),
+  ...shopCatalog.armor.map(item => craftedEquipmentVariant(item, ["motionSensor"], item.title + " с сигнализатором",
+    "+2 к обнаружению движущихся угроз.", {movingThreatDetection: 2}))
+];
+const shopItems = [...Object.values(shopCatalog).flat(), loanedWorkshopArmor, ...craftedEquipment];
+const stationRarities = ["", "rare", "unique", "epic"];
+const stationQualityMultipliers = [1, 2, 3.5, 6, 8, 11];
+
+function stationItemId(id, quality = 0, rarity = "") {
+  return quality || rarity ? [id, quality, rarity].join("@") : id;
+}
+
+function stationItem(id) {
+  if (!id) return null;
+  const [variantId, grade, lootRarity = ""] = id.split("@");
+  const catalogItem = shopItems.find(item => item.id === variantId);
+  const baseId = catalogItem?.baseId ?? variantId;
+  const trophy = drawTechnoparkReward.item(baseId);
+  if (!catalogItem && !trophy) return null;
+  const item = catalogItem ?? { title: trophy.name, price: trophy.value, description: "Трофей из вылазки.",
+    icon: "M5 8h14v12H5zM8 8V5h8v3" };
+  const quality = Math.max(0, Math.min(5, Number.parseInt(grade, 10) || 0));
+  const originalValue = item.baseValue ?? item.price;
+  const markup = item.craftEffects?.includes("sharpened") ? 1.05 : 1;
+  const baseValue = originalValue == null ? undefined : Math.round(originalValue * stationQualityMultipliers[quality] * markup);
+  const armor = quality && shopCatalog.armor.some(entry => entry.id === baseId)
+    ? { armor: (item.combatStats?.armor ?? 0) + 7 * quality, thermalArmor: (item.combatStats?.thermalArmor ?? 0) + 5 * quality }
+    : {};
+  return { ...item, id, variantId, baseId, quality, lootRarity, originalValue, baseValue,
+    title: item.title + (quality ? " +" + quality : ""),
+    rarity: item.rarity ?? trophy?.rarity,
+    upgradeLimit: item.upgradeLimit ?? trophy?.upgradeLimit,
+    special: item.rainbowBorder || trophy?.rainbowBorder || ["special", "pet"].includes(trophy?.type),
+    combatStats: { ...item.combatStats, ...armor },
+    hex: item.hex && quality ? { ...item.hex, min: item.hex.min + 10 * quality, max: item.hex.max + 10 * quality } : item.hex };
+}
+
+function stationItemUpgradeLimit(item) {
+  return Math.min(item.upgradeLimit ?? 3, item.quality >= 1 ? 3 : 2);
+}
+
+function applyStationItemColor(element, item) {
+  if (!item) return;
+  const rank = Math.max(stationRarities.indexOf(item.rarity), stationRarities.indexOf(item.lootRarity),
+    Math.min(3, item.craftEffects?.length ?? 0), item.quality > 1 ? 3 : item.quality === 1 ? 1 : 0);
+  if (item.special) element.classList.add("special-item-border");
+  else if (rank > 0) element.classList.add("tier-" + rank);
+}
 let shopCategory = 0;
 let selectedShopItem = null;
 let selectedReturnItem = null;
@@ -2950,6 +3183,7 @@ function renderShopGoods() {
     cell.type = "button";
     cell.dataset.item = item.id;
     cell.title = item.title;
+    applyStationItemColor(cell, stationItem(item.id));
     const label = document.createElement("span");
     label.textContent = item.title;
     const price = document.createElement("span");
@@ -3153,7 +3387,7 @@ function renderShop() {
     }
     const [id, quantity] = bought[index];
     const item = id === loanedWorkshopArmor.id ? loanedWorkshopArmor :
-      tradeInventoryItem(id) ?? { title: id, icon: "M5 8h14v12H5z" };
+      stationItem(id) ?? { title: id, icon: "M5 8h14v12H5z" };
     slot.title = item.title + " ×" + quantity;
     const icon = shopIcon(item);
     const count = document.createElement("span");
@@ -3167,6 +3401,7 @@ function renderShop() {
     select.setAttribute("aria-label", slot.title);
     select.setAttribute("aria-pressed", String(selectedReturnItem === id));
     select.classList.toggle("trade-marked", campaignShop && tradeSell.has(id));
+    applyStationItemColor(slot, item);
     select.onclick = () => {
       selectedReturnItem = id;
       for (const button of get("shop-bag").querySelectorAll("button")) {
@@ -3187,11 +3422,8 @@ function renderShop() {
 
 function tradeInventoryItem(id) {
   if (id === loanedWorkshopArmor.id) return null;
-  const item = shopItems.find(option => option.id === id);
-  if (item) return item;
-  const trophy = drawTechnoparkReward.item(id);
-  return trophy ? { id, title: trophy.name, price: trophy.value, description: "Трофей из вылазки.",
-    icon: "M5 8h14v12H5zM8 8V5h8v3" } : null;
+  const item = stationItem(id);
+  return item?.price != null && !item.craftOnly ? item : null;
 }
 
 function tradeBase(direction) {

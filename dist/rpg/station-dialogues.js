@@ -55,8 +55,8 @@ function stationDialogueCheck(key, id, dc, flag, passed, failed, index) {
 
 function qualifiesForGuardJob(hero) {
   const mediumArmor = ["metalMediumArmor", "shieldUni", "heavyStarterArmor", "plasticGuardArmor", loanedWorkshopArmor.id];
-  return mediumArmor.includes(hero.equipment?.armor) && ["weapon", "secondaryWeapon"].some(slot => {
-    const item = shopItems.find(weapon => weapon.id === hero.equipment?.[slot]);
+  return mediumArmor.includes(stationItem(hero.equipment?.armor)?.baseId) && ["weapon", "secondaryWeapon"].some(slot => {
+    const item = stationItem(hero.equipment?.[slot]);
     if (!item?.loading || item.loading.types.every(id => ["nails", "crossbowBolts", "flamerFuel"].includes(id))) return false;
     return item.loading.types.some(id => sharedCampaignInventory()[id] > 0) ||
       (hero.loadedWeapons?.[slot]?.rounds ?? 0) > 0;

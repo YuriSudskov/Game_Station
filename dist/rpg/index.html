@@ -315,6 +315,11 @@
 <div id="station-upgrades-panel" hidden>
 <p id="station-upgrade-hours"></p>
 <ul id="station-recipe-counts"></ul>
+<div id="station-craft-progress" hidden>
+  <label for="station-craft-bar" id="station-craft-label"></label>
+  <progress id="station-craft-bar" max="4000" value="0"></progress>
+</div>
+<p id="station-craft-result" role="status"></p>
 <h3>Разбор предметов</h3>
 <p>Одна попытка занимает час. Предмет расходуется при любом результате.</p>
 <label for="station-salvage-choice">Предмет и навык</label>
@@ -322,7 +327,6 @@
 <p id="station-salvage-preview"></p>
 <button type="button" id="station-salvage-apply">Разобрать</button>
 <p id="station-salvage-result" role="status"></p>
-<p>Изготовление и улучшение по рецептам — скоро.</p>
 <button id="campaign-bonus-skills" hidden>Выбрать бонусные навыки</button>
 </div>
 <div id="station-hero-panel" hidden>

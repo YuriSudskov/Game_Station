@@ -1200,6 +1200,11 @@ const shopCatalog = {
   ],
   "helmets": [
     {
+      id: "craftedHelmet", title: "Самодельный шлем", craftOnly: true, stack: false,
+      icon: "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
+      combatStats: {headArmor: 30}, description: "Лёгкий шлем. Защита головы — 30."
+    },
+    {
       "id": "tabletopHelmet44",
       "title": "Самодельный шлем (пробковый)",
       "price": 100,
@@ -1300,6 +1305,11 @@ const shopCatalog = {
     }
   ],
   "gear": [
+    {
+      id: "sampleContainer", title: "Контейнер для образцов", craftOnly: true, stack: true,
+      icon: "M7 3h10v4H7zm1 4v3l-2 2v8h12v-8l-2-2V7",
+      description: "Предохраняет найденный образец от порчи."
+    },
     ...Object.values(craftingSupplies).map(supply => ({
       ...supply, stack: true, bulk: true, price: 20, baseValue: 10,
       icon: "M4 7h16v13H4zM4 11h16M9 7V4h6v3m-4 9h2",
@@ -1351,6 +1361,11 @@ const shopCatalog = {
     }
   ],
   "medicine": [
+    {
+      id: "sterileBandage", title: "Стерильные бинты", stack: true, craftOnly: true,
+      icon: "M5 8h14v12H5zM8 8V5h8v3m-6 7h4m-2-2v4",
+      description: "Восстанавливают 10–20 НР плюс 10 НР за каждый пункт Медицины."
+    },
     {
       "id": "bandage",
       "title": "Старые бинты",

@@ -149,6 +149,17 @@ main:has(.creation:not([hidden])) > header { display: none; }
 #shop-return-detail { padding: .5rem; border: 1px solid #596454; background: #101413ed; }
 
 #shop-content, #station-market-panel, #station-upgrades-panel, #station-missions-panel { display: grid; gap: .55rem; }
+#station-craft-bar { display: block; width: 100%; accent-color: #9dc878; }
+.tier-1 { --item-tier-color: #579cff; }
+.tier-2 { --item-tier-color: #b47bea; }
+.tier-3 { --item-tier-color: #f0ac47; }
+:is(.tier-1, .tier-2, .tier-3) { border-color: var(--item-tier-color) !important; }
+:is(select, option):is(.tier-1, .tier-2, .tier-3) { color: var(--item-tier-color); }
+.special-item-border {
+  border: 2px solid transparent !important;
+  background: linear-gradient(#14251b, #14251b) padding-box,
+    linear-gradient(135deg, #eb83ae, #8f8dff, #6fdfc3, #f0c874) border-box !important;
+}
 #station-navigation { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); position: sticky; bottom: 0; background: #101413; padding: .3rem; z-index: 1; }
 #station-navigation button { text-align: center; padding: .3rem; min-width: 0; overflow-wrap: anywhere; }
 #station-navigation button[aria-pressed="true"] { border-color: #c1d299; background: #283425; }
