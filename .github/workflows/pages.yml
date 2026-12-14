@@ -31,7 +31,14 @@ jobs:
           sparse-checkout: /dist/
           sparse-checkout-cone-mode: false
       - name: Check deployment files
-        run: test -s dist/index.html
+        run: |
+          test -s dist/index.html
+          test -s dist/rpg/index.html
+          test -s dist/rpg/game.js
+      - name: Assemble shared menu
+        run: |
+          mv dist/index.html dist/station.html
+          sed 's|<head>|<head><base href="./rpg/">|' dist/rpg/index.html > dist/index.html
       - uses: actions/upload-pages-artifact@v5
         id: upload
         with:
@@ -128,3 +135,4 @@ jobs:
               { ...repository, deployment_id: deployment.id }
             );
             throw new Error('Pages deployment exceeded the ten-minute timeout');
+

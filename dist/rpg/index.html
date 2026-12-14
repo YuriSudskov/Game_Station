@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Станция Автозаводская</title>
+<link rel="stylesheet" href="style.css">
+<script src="nationality-choices.js" defer></script>
+<script src="starting-perks.js" defer></script>
+<script src="shop-catalog.js" defer></script>
+<script src="hero-legends.js" defer></script>
+<script src="station-icons.js" defer></script>
+<script src="technopark-hex.js" defer></script>
+<script src="technopark-rewards.js" defer></script>
+<script src="advanced-perks.js" defer></script>
+<script src="game.js" defer></script>
+<script src="station-dialogues.js" defer></script>
+</head>
+<body>
+<img class="station" src="station.png" alt="">
+<main>
+<header><span>Станция</span><h1>Автозаводская</h1></header>
+<div id="game-toolbar" hidden>
+<div class="game-brand"><img src="station-mark.svg" alt=""><span class="game-character"><strong id="game-hero-name"></strong><small id="game-hero-level"></small></span></div>
+<div class="game-toolbar-actions">
+<div class="game-calendar" aria-label="Игровой календарь">
+<time id="game-date"><strong id="game-day"></strong><span id="game-month"></span></time>
+<span id="game-free-days" hidden></span>
+</div>
+<span class="game-balance"><span>Патроны</span><strong id="game-money"></strong></span>
+<span class="game-balance"><span>Фильтры</span><strong id="game-filters"></strong></span>
+<button id="game-menu" type="button" aria-label="Главное меню" title="Главное меню">☰</button>
+</div>
+</div>
+<section id="loading" role="status">Загрузка…</section>
+<nav id="menu" aria-label="Главное меню" hidden>
+<button id="new-game" class="primary">Создать нового героя</button>
+<button id="continue" disabled>Продолжить игру</button>
+<a id="open-old-station" class="menu-link" href="../station.html">Старая игра — Станция</a>
+<button id="options">Настройки</button>
+<button id="open-spirit" hidden>Дух игрока</button>
+</nav>
+<section id="creator" class="creation" hidden>
+<h2>Создание героя</h2>
+<fieldset>
+<legend>Быстрый старт</legend>
+<div id="preset-options"></div>
+<button id="start-preset" class="primary" type="button" disabled>Начать с шаблоном</button>
+</fieldset>
+<button id="custom-hero" class="primary">Пошаговое создание</button>
+<button data-back>Назад</button>
+</section>
+<section id="origin" class="creation" hidden>
+<h2 id="origin-title" tabindex="-1">Шаг 1. Возраст</h2>
+<img class="stage-art" src="origin.webp" alt="Заснеженный город после войны">
+<p>Одни ещё помнят мир до атомной войны. Другие родились после неё, когда радиация уже стала частью повседневной жизни.</p>
+<fieldset>
+<legend>Выбери поколение героя</legend>
+<label class="choice">
+<input type="radio" name="age" value="young">
+<span><strong>Молодой</strong> · 20–29 лет<br>+5% к уклонению. +1 к ближнему бою. +1 к защите от радиации.</span>
+</label>
+<label class="choice">
+<input type="radio" name="age" value="older">
+<span><strong>В возрасте</strong> · старше 30 лет<br>Помнит довоенный мир. Получает +1 ко всем мирным навыкам. Дополнительной защиты от радиации нет.</span>
+</label>
+</fieldset>
+
+<button id="confirm-age" class="primary" disabled>Далее</button>
+<button id="back-to-creator">Назад</button>
+</section>
+<section id="identity" class="creation" hidden>
+<h2 id="identity-title" tabindex="-1">Шаг 2. Происхождение и внешность</h2>
+<img class="stage-art molchun-art" src="molchun.jpg" alt="Молчун">
+<p>Национальность влияет на дополнительные бонусы и ограничения. Выбирай её внимательно. Пол и портрет героя выбирай по вкусу: они ни на что не влияют.</p>
+<form id="identity-form" class="identity-form">
+<fieldset>
+<legend>Национальность</legend>
+<div id="nationality-options"></div>
+<button id="reroll-nationalities" type="button">Другие национальности</button>
+<p id="nationality-status" class="sr-only" role="status"></p>
+</fieldset>
+<fieldset>
+<legend>Пол героя</legend>
+<label class="choice"><input type="radio" name="gender" value="male" required> Мужчина</label>
+<label class="choice"><input type="radio" name="gender" value="female" required> Женщина</label>
+</fieldset>
+<fieldset>
+<legend>Аватарка</legend>
+<p id="portrait-hint">Выбери пол героя, чтобы увидеть портреты.</p>
+<div id="portrait-options" class="portrait-grid"></div>
+</fieldset>
+<button id="confirm-identity" class="primary" type="submit" disabled>Далее</button>
+</form>
+<button id="back-to-origin">Назад</button>
+</section>
+<section id="legend" class="creation" hidden>
+<h2 id="legend-title" tabindex="-1">Шаг 3. Легенда героя</h2>
+<img class="stage-art" src="legend-tunnel.webp" alt="Путь по тоннелю к ЗИЛу">
+<p>Выбери своё прошлое. Оно влияет на игру, открывает дополнительные задания и может дать новые способы выиграть или проиграть.</p>
+<p>На выбор даются четыре легенды. Набор остаётся тем же до конца создания героя.</p>
+<form id="legend-form" class="identity-form">
+<fieldset>
+<legend>Предыстория</legend>
+<div id="legend-options"></div>
+</fieldset>
+<button id="confirm-legend" class="primary" type="submit" disabled>Далее</button>
+</form>
+<button id="back-to-identity">Назад</button>
+</section>
+<section id="profession" class="creation" hidden>
+<h2 id="profession-title" tabindex="-1">Шаг 4. Профессия и параметры</h2>
+<img class="stage-art profession-art" src="expedition-prep.jpg" alt="Участники вылазки проверяют снаряжение перед выходом">
+<p>Выбери профессию и распредели все 8 очков. В один параметр можно вложить до 6.</p>
+<fieldset id="profession-options">
+<legend>Профессия</legend>
+<label class="choice"><input type="radio" name="profession" value="saboteur"><span><strong>Диверсант</strong><span class="choice-detail">Специализируется на уклонении и сражается в ближнем бою.</span></span></label>
+<label class="choice"><input type="radio" name="profession" value="hunter"><span><strong>Охотник</strong><span class="choice-detail">Специализируется на вылазках на поверхность и атакует издалека.</span></span></label>
+<label class="choice"><input type="radio" name="profession" value="engineer"><span><strong>Инженер</strong><span class="choice-detail">Разрабатывает снаряжение и улучшает оружие и технику.</span></span></label>
+<label class="choice"><input type="radio" name="profession" value="assault"><span><strong>Штурмовик</strong><span class="choice-detail">Быстро атакует очередями и ведёт бой в наступлении.</span></span></label>
+<label class="choice"><input type="radio" name="profession" value="heavy-tank"><span><strong>Тяж. Танк</strong><span class="choice-detail">Специализируется на защите и выносливости в затяжных боях.</span></span></label>
+</fieldset>
+<fieldset>
+<legend>Параметры</legend>
+<div id="attribute-options"></div>
+<p role="status">Осталось очков: <output id="points-left">8</output><br>Базовое стартовое здоровье: <output id="starting-hp">120</output></p>
+</fieldset>
+<button id="confirm-profession" class="primary" disabled>Далее</button>
+<button id="back-to-legend">Назад</button>
+</section>
+<section id="skills" class="creation" hidden>
+<h2 id="skills-title" tabindex="-1">Шаг 5. Навыки</h2>
+<img class="stage-art" src="origin.webp" alt="Заснеженный город после войны">
+<p>На первом уровне база каждого изученного навыка — 1. К мирным навыкам добавляется связанный параметр.</p>
+<p id="skill-progress" role="status"></p>
+<fieldset><legend>Боевые навыки</legend><div id="combat-skills"></div></fieldset>
+<fieldset><legend>Мирные навыки</legend><div id="civil-skills"></div></fieldset>
+<button id="confirm-skills" class="primary" disabled>Далее</button>
+<button id="back-to-profession">Назад</button>
+</section>
+<section id="perks" class="creation" hidden>
+<h2 id="perks-title" tabindex="-1">Шаг 6. Стартовый перк</h2>
+<img class="stage-art" src="identity.webp" alt="Тоннель метро">
+<p>Выбери один перк первого уровня. Описания взяты из настольных правил. Бонусный навык инженера доступен в сводке героя. Остальные эффекты перков пока не применяются.</p>
+<fieldset>
+<legend id="perk-profession">Профессия</legend>
+<div id="perk-options"></div>
+</fieldset>
+<button id="confirm-perk" class="primary" disabled>Далее</button>
+<button id="back-to-skills">Назад</button>
+</section>
+<section id="review" class="creation" hidden>
+<h2 id="review-title" tabindex="-1">Шаг 7. Сводка героя</h2>
+<div class="review-heading">
+<div class="review-fields">
+<div class="review-field">
+<label for="review-name">Имя героя</label>
+<input id="review-name" maxlength="40" autocomplete="off">
+</div>
+<div class="review-field review-age">
+<label for="review-age">Возраст</label>
+<input id="review-age" type="number" step="1" required aria-describedby="review-age-hint">
+</div>
+<p id="review-age-hint"></p>
+<p id="review-identity"></p>
+</div>
+<div class="review-photo" role="img" aria-label="Выбранный портрет героя"><div id="review-portrait" class="portrait-art"></div></div>
+</div>
+<div class="review-columns">
+<div class="review-panel">
+<h3>Параметры</h3>
+<ul id="review-attributes"></ul>
+<p id="review-hp" class="review-stat"></p>
+<p id="review-radiation" class="review-stat"></p>
+<h3>Стартовые ресурсы</h3>
+<p id="review-money" class="review-stat"></p>
+<p class="treat-balance review-stat"><span class="treat-icon" aria-hidden="true"></span><span id="review-treats"></span></p>
+</div>
+<div class="review-panel">
+<h3>Стартовые навыки</h3>
+<ul id="review-skills"></ul>
+<p id="review-perk" class="review-stat"></p>
+</div>
+</div>
+<details>
+<summary>Как работают плюшки</summary>
+<p>Плюшки — очки развития героя. За повышение уровня начисляется 4 + Интеллект. В вылазках плюшки можно получить за отдельные задания и испытания. Основное задание может принести дополнительную плюшку, если пройти его более сложным или необычным способом.</p>
+<ul>
+<li>Параметр +1 стоит 6 плюшек. Через покупки его можно повысить до 6.</li>
+<li>Новый навык стоит 2, повышение купленного навыка на 1 — 1. Любимый навык (+1) стоит 2, повышение любимого до мастерского (ещё +1) — 4.</li>
+<li>Первый купленный перк стоит 4, каждый следующий дороже на 1. Доступ к чужой неспециальной ветке стоит 5, её перки покупаются отдельно.</li>
+<li>Дополнительные 10 здоровья стоят 1 плюшку, +1 к защите от радиации — 4 плюшки. В настольной игре за одну плюшку можно перебросить бросок, кроме натуральной 1 или 20.</li>
+</ul>
+</details>
+<div class="review-actions">
+<button id="open-bonus-skills" hidden>Выбрать бонусные навыки</button>
+<button id="start-campaign" class="primary">Начать игру</button>
+<button id="save-preset" type="button">Сохранить как шаблон</button>
+<button id="open-upgrades" class="primary">Потратить плюшки</button>
+<button id="open-shop">Закупиться в магазине</button>
+<button id="back-to-perks">Назад</button>
+</div>
+</section>
+<section id="bonus-skills" class="creation" hidden>
+<h2 id="bonus-skills-title" tabindex="-1">Бонусные навыки</h2>
+<p id="bonus-skills-balance" role="status"></p>
+<label for="bonus-skill-select">Новый навык</label>
+<select id="bonus-skill-select"></select>
+<button id="claim-bonus-skill" class="primary" type="button" disabled>Изучить бесплатно</button>
+<button id="back-from-bonus-skills">Назад</button>
+</section>
+<section id="upgrades" class="creation" hidden>
+<h2 id="upgrades-title" tabindex="-1">Развитие героя</h2>
+<p class="treat-balance"><span class="treat-icon" aria-hidden="true"></span><span id="upgrade-balance" role="status"></span></p>
+<div id="upgrade-stats" class="purchase-list"></div>
+<fieldset id="learn-skill">
+<legend>Новый навык</legend>
+<label for="learn-skill-select">Выбери навык</label>
+<select id="learn-skill-select" aria-describedby="learn-skill-description"></select>
+<p id="learn-skill-description" hidden></p>
+<button id="buy-skill" type="button" disabled>Изучить</button>
+</fieldset>
+<div id="upgrade-options" class="purchase-list"></div>
+<button data-review-back>К сводке героя</button>
+</section>
+<section id="shop" class="creation" hidden>
+<h2 id="shop-title" tabindex="-1">Магазин</h2>
+<div id="shop-content">
+<p id="shop-balance" role="status"></p>
+<div id="shop-categories" aria-label="Разделы магазина"></div>
+<div id="shop-goods" class="shop-goods" aria-label="Предметы выбранного раздела"></div>
+<p id="shop-empty" hidden>Шлемы — скоро.</p>
+<div id="shop-detail" hidden>
+<h3 id="shop-item-title"></h3>
+<p id="shop-item-details"></p>
+<p id="shop-item-ammo" hidden></p>
+<div id="shop-ammo-quantity" hidden>
+<label for="shop-quantity">Количество</label>
+<input id="shop-quantity" type="number" min="1" step="1" value="1" inputmode="numeric">
+<button id="mark-shop-buy-custom" type="button">Выбрать указанное количество</button>
+</div>
+<div class="trade-quick-quantities">
+<button type="button" data-buy-quantity="1">Выбрать 1</button>
+<button type="button" data-buy-quantity="10">Выбрать 10</button>
+<button type="button" data-buy-quantity="30">Выбрать 30</button>
+<button id="unmark-shop-buy" type="button" hidden>Снять выбор</button>
+</div>
+</div>
+<h3 id="shop-purchases-title">Покупки</h3>
+<ul id="shop-bag" aria-label="Ячейки покупок"></ul>
+<div id="shop-return-detail" hidden>
+<p id="shop-return-item"></p>
+<button id="return-shop-item" type="button">Вернуть</button>
+</div>
+<div id="trade-sale-detail" hidden>
+<h3 id="trade-sale-title"></h3>
+<p id="trade-sale-description"></p>
+<label for="trade-sale-quantity">Количество</label>
+<input id="trade-sale-quantity" type="number" min="1" step="1" value="1">
+<button id="mark-shop-sale" type="button">Выбрать для продажи</button>
+</div>
+<div id="trade-deals" hidden>
+<div class="trade-deal">
+<p id="trade-buy-total"></p>
+<button id="trade-buy-base" type="button">Купить выбранное</button>
+<button id="trade-buy-haggle" type="button">Торговаться за покупку</button>
+</div>
+<div id="trade-sale-deal" class="trade-deal">
+<p id="trade-sale-total"></p>
+<button id="trade-sale-base" type="button">Продать выбранное</button>
+<button id="trade-sale-haggle" type="button">Торговаться за продажу</button>
+</div>
+<p id="trade-haggle-note">Торг сразу завершает сделку. При неудачной покупке возможен долг.</p>
+<p id="trade-outcome" role="status"></p>
+</div>
+</div>
+<button data-review-back>К сводке героя</button>
+</section>
+<section id="game-system-menu" class="creation" hidden>
+<h2 id="game-system-title" tabindex="-1">Главное меню</h2>
+<button id="resume-game-screen">Вернуться к игре</button>
+<button id="game-settings">Настройки</button>
+<button id="restart-campaign">Начать сначала</button>
+<button id="exit-game-menu">На стартовый экран</button>
+</section>
+<section id="spirit" class="creation" hidden>
+<h2 id="spirit-title" tabindex="-1">Дух игрока</h2>
+<p id="spirit-progress"></p>
+<label class="choice"><input id="spirit-money-bonus" type="checkbox"> +10 A в следующей кампании · 1 очко духа</label>
+<p>Очко списывается при старте кампании.</p>
+<button data-back>Назад</button>
+</section>
+<section id="settings" hidden>
+<h2>Настройки</h2>
+<label><input id="large-text" type="checkbox"> Крупный текст</label>
+<label><input id="reduce-motion" type="checkbox"> Отключить анимацию меню</label>
+<button data-back>Назад</button>
+</section>
+<section id="campaign" class="creation" hidden>
+<h2 id="station-scene-title" tabindex="-1">Жизнь на станции</h2>
+<img id="station-scene-art" class="stage-art" src="station.png" alt="Автозаводская">
+<button id="open-station-life" class="primary">Жизнь и отдых</button>
+<div id="station-home-panel" hidden>
+<h3>Работа и отдых</h3>
+<ul id="station-life-choices"></ul>
+<p id="station-life-result"></p>
+<p id="station-life-hours"></p>
+<p id="station-recovery-status"></p>
+<div id="station-treatment-options" class="purchase-list"></div>
+<button id="spend-station-free-day" type="button" hidden>Провести свободный день на станции</button>
+</div>
+<div id="station-market-panel" hidden></div>
+<div id="station-upgrades-panel" hidden>
+<p id="station-upgrade-hours"></p>
+<ul id="station-recipe-counts"></ul>
+<p>Рецепты — скоро.</p>
+<button id="campaign-bonus-skills" hidden>Выбрать бонусные навыки</button>
+</div>
+<div id="station-hero-panel" hidden>
+<div id="station-roster"></div>
+<div id="station-hero-development" hidden></div>
+<div id="station-level-up" hidden></div>
+<p id="station-level-result" role="status" hidden></p>
+<div id="station-hero-detail" hidden>
+<div class="station-hero-summary">
+<div class="review-photo" role="img" aria-label="Портрет героя" hidden><div id="station-hero-portrait" class="portrait-art"></div></div>
+<p id="station-hero-profile"></p>
+</div>
+<p id="station-hero-experience"></p>
+<ul id="station-hero-stats"></ul>
+<h3>Навыки</h3>
+<ul id="station-hero-skills"></ul>
+<p id="station-hero-personal"></p>
+<p id="station-hero-perks"></p>
+<h3>Экипировка</h3>
+<div id="hero-equipped-slots"></div>
+<fieldset>
+<legend>Спецслот разгрузки</legend>
+<label for="hero-rig">Разгрузка</label>
+<select id="hero-rig"></select>
+<p id="hero-quick-count"></p>
+<div id="hero-quick-slots"></div>
+</fieldset>
+<ul id="station-hero-inventory" aria-label="Общий инвентарь команды"></ul>
+</div>
+</div>
+<div id="station-walk-panel" hidden>
+<article id="station-npc-dialogue" hidden>
+<p id="station-npc-text"></p>
+<div id="station-npc-actions" class="purchase-list"></div>
+<p id="station-npc-result" role="status"></p>
+</article>
+<h3>Локации станции</h3>
+<div id="station-walk-npcs" class="purchase-list">
+<button type="button" data-npc="molchun">Кафе · Молчун</button>
+<button type="button" data-npc="dima">Пост охраны · Дима Лось</button>
+<button type="button" data-npc="oleg">Цех · Олег</button>
+<button type="button" data-npc="keeper">Смотритель станции</button>
+<button type="button" data-npc="anya">Кафе · Аня, помощница медика</button>
+</div>
+</div>
+<div id="station-missions-panel" hidden>
+<button id="inspect-technopark" type="button" aria-expanded="false" aria-controls="technopark-mission">Осмотреть тоннель до Технопарка</button>
+<div id="technopark-mission" hidden>
+<p>Дима Лось: «Один из наших охранников пропал. Поищи его в тоннеле до Технопарка и приведи обратно, если он жив».</p>
+<p>Обучающее задание · только главный герой</p>
+<p>Награда — 100 A и 80 опыта.</p>
+<button id="select-technopark" type="button">Выбрать задание</button>
+<p id="technopark-status" role="status">Вылазка — скоро.</p>
+</div>
+</div>
+
+<nav id="station-navigation" aria-label="Сцены станции" hidden>
+<button type="button" data-station-scene="home"><span>Станция</span></button>
+<button type="button" data-station-scene="market"><span>Торговля</span></button>
+<button type="button" data-station-scene="upgrades"><span>Улучшение</span></button>
+<button type="button" data-station-scene="hero"><span>Герой и инвентарь</span></button>
+<button type="button" data-station-scene="walk"><span>Прогулка</span></button>
+<button type="button" data-station-scene="missions"><span>Задания</span></button>
+</nav>
+</section>
+<section id="technopark" class="creation" hidden>
+<h2 id="technopark-title" tabindex="-1">Тоннель до Технопарка</h2>
+<img id="technopark-art" class="stage-art" src="technopark-dima.jpg" alt="">
+<p id="technopark-text" role="status"></p>
+<ol id="technopark-checks" aria-label="Результаты проверок" hidden></ol>
+<div id="technopark-hex" hidden>
+<ol id="technopark-initiative" aria-label="Очередь ходов"></ol>
+<svg id="technopark-grid" viewBox="0 -105 400 300" aria-label="Гексагонное поле боя"></svg>
+<p id="technopark-combat-log"></p>
+<button id="technopark-end-turn">Завершить ход</button>
+</div>
+<div id="technopark-experience-summary" hidden>
+<h3>Опыт за вылазку</h3>
+<ul id="technopark-experience-lines"></ul>
+<p id="technopark-experience-modifiers" hidden></p>
+<p id="technopark-experience-total"></p>
+</div>
+<div id="technopark-actions" class="purchase-list"></div>
+</section>
+<section id="station-life" class="creation" hidden>
+<h2 id="station-life-title" tabindex="-1">Жизнь и отдых</h2>
+<p>Распланируй две недели на Автозаводской перед следующей вылазкой.</p>
+<form id="station-life-form" class="identity-form">
+<fieldset>
+<legend>Работа</legend>
+<label for="station-job">Кем работать</label>
+<select id="station-job" name="station-job"></select>
+<p id="station-work"></p>
+<label class="choice"><input id="station-overtime" type="checkbox"> <span>Брать дополнительные смены<span class="choice-detail">+25% к оплате, только 10 часов на улучшения и −1 ко всем действиям на следующей миссии от усталости.</span></span></label>
+</fieldset>
+<fieldset>
+<legend>Питание</legend>
+<label class="choice"><input name="station-food" type="radio" value="basic" checked><span><strong>Обычное · 14 A</strong><span class="choice-detail">Каша с опилками и грибами, вода.</span></span></label>
+<label class="choice"><input name="station-food" type="radio" value="good"><span><strong>Хорошее · 35 A</strong><span class="choice-detail">Консервы, свиной шашлык, макароны и чай. +30 НР и +1 к спасброскам на миссию.</span></span></label>
+<label class="choice"><input name="station-food" type="radio" value="luxury"><span><strong>Шикарное · 100 A</strong><span class="choice-detail">+50 НР и +2 ко всем спасброскам на миссию.</span></span></label>
+</fieldset>
+<fieldset>
+<legend>Жильё</legend>
+<label class="choice"><input name="station-lodging" type="radio" value="tent" checked> Палатка на платформе · 5 A</label>
+<label class="choice"><input name="station-lodging" type="radio" value="wagon"> Отельный вагон · 20 A</label>
+<label class="choice"><input name="station-lodging" type="radio" value="room"> Отдельная комната · 40 A</label>
+</fieldset>
+<fieldset>
+<legend>Отдых</legend>
+<label class="choice"><input name="station-rest" type="radio" value="none" checked> Без платного отдыха</label>
+<label class="choice"><input name="station-rest" type="radio" value="cafe"> Отдых в кафе · 10 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
+<label class="choice"><input name="station-rest" type="radio" value="bath"> Тёплая ванна · 20 A</label>
+<label id="bath-bonus-choice" hidden>Бонус ванны <select id="bath-bonus"><option value="radiation">+1 к защите от радиации</option><option value="evasion">+5 п.п. к уклонению</option></select></label>
+<label class="choice"><input name="station-rest" type="radio" value="sauna"> Баня и массаж · 40 A · +1 к случайному параметру и снятие усталости от допсмен</label>
+<p>Бонусы отдыха действуют до конца следующего задания.</p>
+</fieldset>
+<p id="station-life-budget" role="status"></p>
+<p id="station-recovery-preview" role="status"></p>
+<p>База — 7 НР в день. Хорошее питание добавляет 3, шикарное — 7. Кафе добавляет 3, ванна — 7, баня с массажем — 13.</p>
+<button id="confirm-station-life" class="primary" type="submit">Провести две недели</button>
+</form>
+<button id="back-to-station" type="button">Назад</button>
+</section>
+<p id="notice" role="status" hidden></p>
+</main>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
