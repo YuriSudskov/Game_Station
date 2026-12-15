@@ -85,6 +85,20 @@ function recruitStationAnya(state, hero, cost, companions = profile.campaign.com
   });
 }
 
+function stationKeeperReward(total, roll = rollBetween) {
+  const money = roll(1, 4) * 10;
+  if (total >= 20) {
+    const items = [...shopCatalog.medicine, ...shopCatalog.grenades, ...shopCatalog.melee]
+      .filter(item => item.price > 0 && item.price <= 300 && !item.craftOnly);
+    return { money, item: items[roll(0, items.length - 1)], quantity: 1 };
+  }
+  if (total >= 16) {
+    const supplies = Object.values(craftingSupplies);
+    return { money, item: supplies[roll(0, supplies.length - 1)], quantity: roll(5, 10) };
+  }
+  return { money };
+}
+
 function helpStationKeeper() {
   const { campaign } = profile;
   const { hero } = campaign;
@@ -92,17 +106,22 @@ function helpStationKeeper() {
   if (needsStationRoutine(campaign) || calendar.freeDays < 1) return;
   let xp = 0;
   let money = 0;
+  const inventory = { ...sharedCampaignInventory() };
   const checks = attributes.map(([key, title]) => {
     const check = technoparkCheckResult(title, hero.attributes?.[key] ?? 0, 12);
     if (!check.success) return check.text;
     const gain = technoparkExperienceAmount(hero, 5);
     xp += gain;
-    money += 10;
-    return check.text + " +" + gain + " опыта, +1 A.";
+    const reward = stationKeeperReward(check.total);
+    money += reward.money;
+    if (reward.item) inventory[reward.item.id] = (inventory[reward.item.id] ?? 0) + reward.quantity;
+    const loot = reward.item ? ", " + reward.item.title + " ×" + reward.quantity : "";
+    return check.text + " +" + gain + " опыта, +" + formatMoney(reward.money) + loot + ".";
   });
   const result = checks.join("\n") + "\nСмотритель: «" +
     (money ? "Полезный вышел день. Вот твоя доля." : "Старался, вижу. В другой раз сработаемся.") + "» Свободный день потрачен.";
   saveStationDialogue({ ...dialogueState(), keeperResult: result }, {
+    inventory,
     calendar: advanceCampaignCalendar(campaign, 1, calendar.freeDays - 1),
     hero: { ...hero, experience: (hero.experience ?? 0) + xp,
       resources: { ...hero.resources, money: (hero.resources?.money ?? 0) + money } }

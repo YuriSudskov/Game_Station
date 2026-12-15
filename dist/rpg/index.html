@@ -35,12 +35,25 @@
 </div>
 <section id="loading" role="status">Загрузка…</section>
 <nav id="menu" aria-label="Главное меню" hidden>
-<button id="new-game" class="primary">Создать нового героя</button>
+<button id="new-game" class="primary">Новая игра</button>
 <button id="continue" disabled>Продолжить игру</button>
 <a id="open-old-station" class="menu-link" href="../station.html">Старая игра — Станция</a>
 <button id="options">Настройки</button>
 <button id="open-spirit" hidden>Дух игрока</button>
 </nav>
+<section id="intro" hidden aria-label="Предыстория">
+<img id="intro-art" alt="">
+<div class="intro-copy" aria-live="polite">
+<h2 id="intro-title" tabindex="-1"></h2>
+<p id="intro-text"></p>
+</div>
+<div class="intro-controls">
+<button id="intro-back" type="button">Назад</button>
+<span id="intro-progress"></span>
+<button id="intro-next" class="primary" type="button">Далее</button>
+<button id="intro-skip" type="button">Пропустить</button>
+</div>
+</section>
 <section id="creator" class="creation" hidden>
 <h2>Создание героя</h2>
 <fieldset>
@@ -302,6 +315,18 @@
 <img id="station-scene-art" class="stage-art" src="station.png" alt="Автозаводская">
 <button id="open-station-life" class="primary">Жизнь и отдых</button>
 <div id="station-home-panel" hidden>
+<section class="station-status" aria-labelledby="station-status-title">
+<h3 id="station-status-title">Состояние станции</h3>
+<p>Автозаводская и присоединённый Технопарк · Коломенская пустует</p>
+<dl class="station-status-metrics">
+<div><dt>Население</dt><dd id="station-population"></dd></div>
+<div><dt id="station-hope-label">Надежда</dt><dd><span id="station-hope-value"></span><meter id="station-hope" aria-labelledby="station-hope-label" min="0" max="100"></meter></dd></div>
+<div><dt id="station-threat-label">Угроза</dt><dd><span id="station-threat-value"></span><meter id="station-threat" aria-labelledby="station-threat-label" min="0" max="100"></meter></dd></div>
+</dl>
+<h4>Рынок</h4>
+<p>Цены обновляются после каждых 14 дней работы и отдыха.</p>
+<ul id="station-market-status"></ul>
+</section>
 <h3>Работа и отдых</h3>
 <ul id="station-life-choices"></ul>
 <p id="station-work-result" role="status"></p>
@@ -314,19 +339,22 @@
 <div id="station-market-panel" hidden></div>
 <div id="station-upgrades-panel" hidden>
 <p id="station-upgrade-hours"></p>
-<ul id="station-recipe-counts"></ul>
-<div id="station-craft-progress" hidden>
-  <label for="station-craft-bar" id="station-craft-label"></label>
-  <progress id="station-craft-bar" max="4000" value="0"></progress>
-</div>
-<p id="station-craft-result" role="status"></p>
-<h3>Разбор предметов</h3>
+<div id="station-recipe-tabs" role="group" aria-label="Направления улучшений"></div>
+<label id="station-recipe-actor-row">
+  <span>Исполнитель проверки</span>
+  <select id="station-recipe-actor"></select>
+</label>
+<div id="station-recipe-list"></div>
+<details class="station-recipe-card">
+<summary>Разбор предметов</summary>
 <p>Одна попытка занимает час. Предмет расходуется при любом результате.</p>
-<label for="station-salvage-choice">Предмет и навык</label>
+<label for="station-salvage-choice">Предмет</label>
 <select id="station-salvage-choice"></select>
 <p id="station-salvage-preview"></p>
 <button type="button" id="station-salvage-apply">Разобрать</button>
 <p id="station-salvage-result" role="status"></p>
+</details>
+<button id="station-spend-day-for-upgrades" type="button">Потратить свободный день · +10 попыток улучшения</button>
 <button id="campaign-bonus-skills" hidden>Выбрать бонусные навыки</button>
 </div>
 <div id="station-hero-panel" hidden>
@@ -416,6 +444,13 @@
 <ul id="expedition-inventory-cells" class="expedition-inventory-cells"></ul>
 </details>
 </section>
+<section id="station-life-intro" class="creation" hidden>
+<h2 id="station-life-intro-title" tabindex="-1">Жизнь на Автозаводской</h2>
+<img class="stage-art" src="station.png" alt="Станция Автозаводская">
+<p>Прежде чем отправиться на задание, проведи две недели на станции и набери сил.</p>
+<p>Выбери рабочий график, в том числе дополнительные смены, а также питание, жильё и отдых для восстановления. Бонусы и штрафы от этого периода действуют только на следующее задание.</p>
+<button id="station-life-intro-next" class="primary" type="button">Далее</button>
+</section>
 <section id="station-life" class="creation" hidden>
 <h2 id="station-life-title" tabindex="-1">Жизнь и отдых</h2>
 <p>Распланируй две недели на Автозаводской перед следующей вылазкой.</p>
@@ -425,7 +460,9 @@
 <label for="station-job">Кем работать</label>
 <select id="station-job" name="station-job"></select>
 <p id="station-work"></p>
-<label class="choice"><input id="station-overtime" type="checkbox"> <span>Брать дополнительные смены<span class="choice-detail">+25% к оплате, только 10 часов на улучшения и −1 ко всем действиям на следующей миссии от усталости.</span></span></label>
+<label class="choice"><input name="station-schedule" type="radio" value="normal" checked> Обычный график</label>
+<label class="choice"><input name="station-schedule" type="radio" value="overtime"> <span>Брать дополнительные смены<span class="choice-detail">+25% к оплате, только 10 часов на улучшения и −1 ко всем действиям на следующей миссии от усталости.</span></span></label>
+<label class="choice"><input name="station-schedule" type="radio" value="short"> <span>Работать на день меньше<span class="choice-detail">−15% к базовой оплате, 18 часов на улучшения и два свободных дня.</span></span></label>
 </fieldset>
 <fieldset>
 <legend>Питание</legend>
@@ -442,8 +479,7 @@
 <fieldset>
 <legend>Отдых</legend>
 <label class="choice"><input name="station-rest" type="checkbox" value="cafe"> Отдых в кафе · 10 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
-<label class="choice"><input name="station-rest" type="checkbox" value="bath"> Тёплая ванна · 20 A</label>
-<label id="bath-bonus-choice" hidden>Бонус ванны <select id="bath-bonus"><option value="radiation">+1 к защите от радиации</option><option value="evasion">+5 п.п. к уклонению</option></select></label>
+<label class="choice"><input name="station-rest" type="checkbox" value="bath"> Тёплая ванна · 20 A · +1 к защите от радиации и +5 п.п. к уклонению</label>
 <label class="choice"><input name="station-rest" type="checkbox" value="sauna"> Баня и массаж · 40 A · +1 к случайному параметру и снятие усталости от допсмен</label>
 <p>Бонусы отдыха действуют до конца следующего задания.</p>
 </fieldset>
@@ -457,64 +493,3 @@
 </main>
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
