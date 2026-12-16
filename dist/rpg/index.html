@@ -6,6 +6,7 @@
 <title>Станция Автозаводская</title>
 <link rel="stylesheet" href="style.css">
 <script src="nationality-choices.js" defer></script>
+<script src="rpg-nationalities.js" defer></script>
 <script src="starting-perks.js" defer></script>
 <script src="shop-catalog.js" defer></script>
 <script src="hero-legends.js" defer></script>
@@ -92,6 +93,7 @@
 <legend>Национальность</legend>
 <div id="nationality-options"></div>
 <button id="reroll-nationalities" type="button">Другие национальности</button>
+<p class="choice-detail">Стартовые параметры, НР, бюджет и числовые модификаторы навыков действуют. Особые способности в описаниях ещё согласуются.</p>
 <p id="nationality-status" class="sr-only" role="status"></p>
 </fieldset>
 <fieldset>
@@ -194,6 +196,7 @@
 <h3>Стартовые навыки</h3>
 <ul id="review-skills"></ul>
 <p id="review-perk" class="review-stat"></p>
+<div id="review-origin-choices"></div>
 </div>
 </div>
 <details>
@@ -260,6 +263,14 @@
 <button id="unmark-shop-buy" type="button" hidden>Снять выбор</button>
 </div>
 </div>
+<div id="trade-deals" class="trade-deal" hidden>
+<p id="trade-buy-total"></p>
+<ul id="trade-buy-items" aria-label="Выбрано для покупки"></ul>
+<button id="trade-buy-base" type="button">Купить выбранное</button>
+<button id="trade-buy-haggle" type="button">Торговаться за покупку</button>
+<p id="trade-haggle-note">Торг сразу завершает покупку. При неудачном броске возможен долг.</p>
+<p id="trade-outcome" role="status"></p>
+</div>
 <h3 id="shop-purchases-title">Покупки</h3>
 <ul id="shop-bag" aria-label="Ячейки покупок"></ul>
 <div id="shop-return-detail" hidden>
@@ -273,19 +284,11 @@
 <input id="trade-sale-quantity" type="number" min="1" step="1" value="1">
 <button id="mark-shop-sale" type="button">Выбрать для продажи</button>
 </div>
-<div id="trade-deals" hidden>
-<div class="trade-deal">
-<p id="trade-buy-total"></p>
-<button id="trade-buy-base" type="button">Купить выбранное</button>
-<button id="trade-buy-haggle" type="button">Торговаться за покупку</button>
-</div>
 <div id="trade-sale-deal" class="trade-deal">
 <p id="trade-sale-total"></p>
 <button id="trade-sale-base" type="button">Продать выбранное</button>
 <button id="trade-sale-haggle" type="button">Торговаться за продажу</button>
-</div>
-<p id="trade-haggle-note">Торг сразу завершает сделку. При неудачной покупке возможен долг.</p>
-<p id="trade-outcome" role="status"></p>
+<p id="trade-sale-outcome" role="status"></p>
 </div>
 </div>
 <button data-review-back>К сводке героя</button>
@@ -299,6 +302,7 @@
 </section>
 <section id="spirit" class="creation" hidden>
 <h2 id="spirit-title" tabindex="-1">Дух игрока</h2>
+<p id="spirit-loss" role="status" hidden></p>
 <p id="spirit-progress"></p>
 <label class="choice"><input id="spirit-money-bonus" type="checkbox"> +10 A в следующей кампании · 1 очко духа</label>
 <p>Очко списывается при старте кампании.</p>
@@ -312,19 +316,21 @@
 </section>
 <section id="campaign" class="creation" hidden>
 <h2 id="station-scene-title" tabindex="-1">Жизнь на станции</h2>
+<div class="station-scene-visual">
 <img id="station-scene-art" class="stage-art" src="station.png" alt="Автозаводская">
-<button id="open-station-life" class="primary">Жизнь и отдых</button>
-<div id="station-home-panel" hidden>
-<section class="station-status" aria-labelledby="station-status-title">
-<h3 id="station-status-title">Состояние станции</h3>
-<p>Автозаводская и присоединённый Технопарк · Коломенская пустует</p>
+<section id="station-status" class="station-status" aria-labelledby="station-status-title" hidden>
+<h3 id="station-status-title">Статус: Автозаводская, Технопарк</h3>
 <dl class="station-status-metrics">
-<div><dt>Население</dt><dd id="station-population"></dd></div>
+<div><dt>Население</dt><dd class="station-population"><span id="station-population"></span><span class="station-person-icon" aria-hidden="true"></span></dd></div>
 <div><dt id="station-hope-label">Надежда</dt><dd><span id="station-hope-value"></span><meter id="station-hope" aria-labelledby="station-hope-label" min="0" max="100"></meter></dd></div>
 <div><dt id="station-threat-label">Угроза</dt><dd><span id="station-threat-value"></span><meter id="station-threat" aria-labelledby="station-threat-label" min="0" max="100"></meter></dd></div>
 </dl>
-<h4>Рынок</h4>
-<p>Цены обновляются после каждых 14 дней работы и отдыха.</p>
+</section>
+</div>
+<button id="open-station-life" class="primary">Жизнь и отдых</button>
+<div id="station-home-panel" hidden>
+<section class="station-market-summary" aria-labelledby="station-market-title">
+<div class="station-market-heading"><h3 id="station-market-title">Рынок</h3><span>Цены обновляются каждые 14 дней</span></div>
 <ul id="station-market-status"></ul>
 </section>
 <h3>Работа и отдых</h3>
@@ -359,6 +365,8 @@
 </div>
 <div id="station-hero-panel" hidden>
 <div id="station-roster"></div>
+<div id="station-roster-actions" class="roster-actions"></div>
+<div id="station-recruitment" class="purchase-list" hidden></div>
 <div id="station-hero-development" hidden></div>
 <div id="station-level-up" hidden></div>
 <p id="station-level-result" role="status" hidden></p>
@@ -369,22 +377,30 @@
 </div>
 <p id="station-hero-experience"></p>
 <ul id="station-hero-stats"></ul>
-<h3>Навыки</h3>
+<ul id="station-hero-extra-stats"></ul>
+<details class="hero-skills-details"><summary>Навыки</summary>
 <ul id="station-hero-skills"></ul>
+</details>
 <p id="station-hero-personal"></p>
 <p id="station-hero-nationality-effects"></p>
 <p id="station-hero-perks"></p>
 <h3>Экипировка</h3>
 <div id="hero-equipped-slots"></div>
-<fieldset>
-<legend>Спецслот разгрузки</legend>
-<label for="hero-rig">Разгрузка</label>
-<select id="hero-rig"></select>
 <p id="hero-quick-count"></p>
 <div id="hero-quick-slots"></div>
-</fieldset>
-<ul id="station-hero-inventory" aria-label="Общий инвентарь команды"></ul>
+<dialog id="hero-equipment-picker" aria-labelledby="hero-equipment-picker-title">
+<h3 id="hero-equipment-picker-title"></h3>
+<div id="hero-equipment-options"></div>
+<form method="dialog"><button type="submit">Закрыть</button></form>
+</dialog>
 </div>
+<section id="station-inventory-section">
+<h3>Общий инвентарь</h3>
+<p id="station-inventory-summary"></p>
+<p id="station-crate-result" role="status" hidden></p>
+<div id="station-inventory-filters" role="group" aria-label="Фильтры инвентаря"></div>
+<ul id="station-hero-inventory" aria-label="Общий инвентарь команды"></ul>
+</section>
 </div>
 <div id="station-walk-panel" hidden>
 <article id="station-npc-dialogue" hidden>
@@ -399,6 +415,7 @@
 <button type="button" data-npc="oleg">Цех · Олег</button>
 <button type="button" data-npc="keeper">Смотритель станции</button>
 <button type="button" data-npc="anya">Кафе · Аня, помощница медика</button>
+<button type="button" data-npc="bobrov" hidden>Товарищ Бобров</button>
 </div>
 </div>
 <div id="station-missions-panel" hidden>
@@ -416,7 +433,7 @@
 <button type="button" data-station-scene="home"><span>Станция</span></button>
 <button type="button" data-station-scene="market"><span>Торговля</span></button>
 <button type="button" data-station-scene="upgrades"><span>Улучшение</span></button>
-<button type="button" data-station-scene="hero"><span>Герой и инвентарь</span></button>
+<button type="button" data-station-scene="hero"><span>Герои</span></button>
 <button type="button" data-station-scene="walk"><span>Прогулка</span></button>
 <button type="button" data-station-scene="missions"><span>Задания</span></button>
 </nav>
@@ -466,21 +483,23 @@
 </fieldset>
 <fieldset>
 <legend>Питание</legend>
-<label class="choice"><input name="station-food" type="radio" value="basic" checked><span><strong>Обычное · 14 A</strong><span class="choice-detail">Каша с опилками и грибами, вода.</span></span></label>
-<label class="choice"><input name="station-food" type="radio" value="good"><span><strong>Хорошее · 35 A</strong><span class="choice-detail">Консервы, свиной шашлык, макароны и чай. +30 НР и +1 к спасброскам на миссию.</span></span></label>
-<label class="choice"><input name="station-food" type="radio" value="luxury"><span><strong>Шикарное · 100 A</strong><span class="choice-detail">+50 НР и +2 ко всем спасброскам на миссию.</span></span></label>
+<label class="choice"><input name="station-food" type="radio" value="poor"> Скудное · 25 A · без прибавки к восстановлению · 15% за период получить +1 РАД из-за некачественной воды</label>
+<label class="choice"><input name="station-food" type="radio" value="basic" checked><span><strong>Обычное · 60 A</strong><span class="choice-detail">Каша с опилками и грибами, вода.</span></span></label>
+<label class="choice"><input name="station-food" type="radio" value="good"><span><strong>Хорошее · 110 A</strong><span class="choice-detail">Консервы, свиной шашлык, макароны и чай. +30 НР и +1 к спасброскам на миссию.</span></span></label>
+<label class="choice"><input name="station-food" type="radio" value="luxury"><span><strong>Шикарное · 200 A</strong><span class="choice-detail">Деликатесы с дальних станций, свежие салаты с фермы и мясо каждый день. +50 НР и +2 ко всем спасброскам на миссию.</span></span></label>
 </fieldset>
 <fieldset>
-<legend>Жильё</legend>
-<label class="choice"><input name="station-lodging" type="radio" value="tent" checked> Палатка на платформе · 5 A</label>
-<label class="choice"><input name="station-lodging" type="radio" value="wagon"> Отельный вагон · 20 A</label>
-<label class="choice"><input name="station-lodging" type="radio" value="room"> Отдельная комната · 40 A</label>
+<legend>Жильё и сон</legend>
+<label class="choice"><input name="station-lodging" type="radio" value="tent" checked> Палатка на платформе · 20 A · 5% риска кражи</label>
+<label class="choice"><input name="station-lodging" type="radio" value="shack"> Комната из досок и профлистов · 35 A · 5% риска кражи, Внимательность 12 помогает её предотвратить</label>
+<label class="choice"><input name="station-lodging" type="radio" value="wagon"> Отдельный вагон · 50 A · без краж</label>
+<label class="choice"><input name="station-lodging" type="radio" value="room"> Отдельная комната · 100 A · +1 к проверкам улучшений</label>
 </fieldset>
 <fieldset>
 <legend>Отдых</legend>
-<label class="choice"><input name="station-rest" type="checkbox" value="cafe"> Отдых в кафе · 10 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
-<label class="choice"><input name="station-rest" type="checkbox" value="bath"> Тёплая ванна · 20 A · +1 к защите от радиации и +5 п.п. к уклонению</label>
-<label class="choice"><input name="station-rest" type="checkbox" value="sauna"> Баня и массаж · 40 A · +1 к случайному параметру и снятие усталости от допсмен</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="cafe"> Отдых в кафе · 20 A · +1 к двум случайным мирным навыкам, в том числе неизученным</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="bath"> Тёплая ванна · 30 A · +1 к защите от радиации и +5 п.п. к уклонению</label>
+<label class="choice"><input name="station-rest" type="checkbox" value="sauna"> Баня и массаж · 50 A · +1 к случайному параметру и снятие усталости от допсмен</label>
 <p>Бонусы отдыха действуют до конца следующего задания.</p>
 </fieldset>
 <p id="station-life-budget" role="status"></p>

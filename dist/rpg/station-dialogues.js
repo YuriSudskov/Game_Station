@@ -3,15 +3,18 @@ const stationNpcs = {
   dima: ["Дима Лось", "technopark-dima.jpg", "«В охрану берём тех, кто умеет держать пост. Покажи, с чем пришёл, или расскажи, где уже доводилось стоять под огнём»."],
   oleg: ["Олег, начальник цеха", "station-oleg-v2.png", "«Руки нужны. Есть опыт работы с техникой или оружием? Покажи, что умеешь»."],
   keeper: ["Смотритель станции", "station-keeper-v2.png", "«Ты пока зелёный. Сначала помоги Диме Лосю, потом, может, найдётся дело и у меня»."],
-  anya: ["Аня, помощница медика", "station-anya.png", "«Я хочу выбраться со станции и посмотреть, что там дальше. Но одной мне нельзя. Нужен кто-то, кто прикроет»."]
+  anya: ["Аня, помощница медика", "station-anya.png", "«Я хочу выбраться со станции и посмотреть, что там дальше. Но одной мне нельзя. Нужен кто-то, кто прикроет»."],
+  bobrov: ["Товарищ Бобров", "station.png", "«Говори тише. Здесь нас могут услышать»."]
 };
 let stationNpc = null;
 
 function stationJobs() {
   const { hero, stationDialogue } = profile.campaign;
-  const jobs = [{ id: "basic", title: hero.gender === "female" ? "Посудомойка в кафе" : "Подсобный рабочий в цеху", dailyPay: 20 }];
-  if (stationDialogue?.guardJob) jobs.push({ id: "guard", title: "Охранник на посту Димы Лося", dailyPay: 40 });
-  if (stationDialogue?.engineerJob) jobs.push({ id: "engineer", title: "Инженер в цеху Олега Ивановича", dailyPay: 30 });
+  const jobs = [{ id: "basic", title: hero.gender === "female" ? "Посудомойка в кафе" : "Подсобный рабочий в цеху", dailyPay: 100 }];
+  if (stationDialogue?.guardJob) jobs.push({ id: "guard", title: "Охранник на посту Димы Лося", dailyPay: 140 });
+  if (stationDialogue?.engineerJob) jobs.push({ id: "engineer", title: "Помощник инженера в цеху Олега Ивановича", dailyPay: 120 });
+  if (stationDialogue?.medicJob) jobs.push({ id: "medic", title: "Работа в медпункте", dailyPay: 160 });
+  jobs.push({ id: "unemployed", title: "Не работать", dailyPay: 0 });
   return jobs;
 }
 
@@ -21,8 +24,18 @@ function dialogueState() {
 
 function saveStationDialogue(state, changes = {}) {
   const { campaign } = profile;
+  const previous = campaign.hero.reputation ?? 0;
+  const missed = (state.bubiMissedJobs ?? 0) - (campaign.stationDialogue?.bubiMissedJobs ?? 0);
+  if (campaign.hero.legend === "ex-bandit" && missed > 0) {
+    const hero = changes.hero ?? campaign.hero;
+    changes = { ...changes, hero: { ...hero, reputation: (hero.reputation ?? 0) - missed } };
+  }
+  if (campaign.hero.legend === "hero-child" && changes.hero?.reputation < previous) {
+    changes = { ...changes, hero: { ...changes.hero, reputation: previous + 2 * (changes.hero.reputation - previous) } };
+  }
   if (save({ ...profile, campaign: { ...campaign, ...changes, stationDialogue: state } })) {
-    renderStationDialogue();
+    if (currentStationScene === "hero") renderStationRoster();
+    else renderStationDialogue();
     refreshGameToolbar();
   }
 }
@@ -65,7 +78,7 @@ function qualifiesForGuardJob(hero) {
 
 function recruitStationAnya(state, hero, cost, companions = profile.campaign.companions ?? []) {
   const { campaign } = profile;
-  if (state.anyaJoined || (campaign.companions ?? []).some(member => member.id === "station-anya")) return;
+  if (companions.length >= 2 || state.anyaJoined || (campaign.companions ?? []).some(member => member.id === "station-anya")) return;
   const money = hero.resources?.money ?? 0;
   if (cost && money < cost) return;
   const anya = {
@@ -179,7 +192,7 @@ function renderStationDialogue() {
   panel.hidden = !stationNpc;
   for (const button of get("station-walk-npcs").querySelectorAll("button")) {
     const selected = button.dataset.npc === stationNpc;
-    button.hidden = selected;
+    button.hidden = selected || (button.dataset.npc === "bobrov" && profile.campaign.hero.legend !== "red-spy");
     button.setAttribute("aria-pressed", String(selected));
   }
   if (!stationNpc) return;
@@ -214,6 +227,20 @@ function renderStationDialogue() {
   };
   const technoparkDone = campaignAchievements(campaign).has("technopark-tunnel") || campaign.technopark?.stage === "complete";
   switch (stationNpc) {
+    case "bobrov": {
+      const period = campaign.goodsStock?.period ?? Math.floor(campaignCalendar(campaign).elapsedDays / 14);
+      add("Псс, мы же знакомы, что там мне прислали?", () => {
+        if (hero.legend !== "red-spy" || dialogueState().bobrovGiftPeriod === period) return;
+        const inventory = { ...sharedCampaignInventory() };
+        const reward = drawTechnoparkReward({ int: rollBetween }, (hero.level ?? 1) + 1);
+        const contents = addExpeditionReward(inventory, reward);
+        saveStationDialogue({ ...dialogueState(), bobrovGiftPeriod: period,
+          bobrovResult: "Бобров передал: " + contents + "." }, {
+          inventory, hero: { ...hero, resources: { ...hero.resources, money: (hero.resources?.money ?? 0) + reward.money } }
+        });
+      }, state.bobrovGiftPeriod === period);
+      break;
+    }
     case "molchun": {
       if (state.molchunTrust) {
         add("Расспросить о вылазках на поверхность · скоро", null, true);
@@ -259,12 +286,12 @@ function renderStationDialogue() {
           "Ладно, дам средний металлический доспех на одну вылазку. После вернёшь или выкупишь.",
           "Такую броню кому попало не выдаю. Пока обойдёшься своим снаряжением.");
       }
-      if (state.engineerJob) add("Работа инженером доступна", null, true);
+      if (state.engineerJob) add("Работа помощником инженера доступна", null, true);
       else {
         check("Блеснуть инженерией", "engineerTest", "engineering", 17, "engineerJob",
-          "Вижу, руки на месте. Возьму в цех инженером.", state.gunsmithTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С этим узлом пока не справился. Можешь показать, как работаешь с оружием.");
+          "Вижу, руки на месте. Возьму в цех помощником инженера.", state.gunsmithTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С этим узлом пока не справился. Можешь показать, как работаешь с оружием.");
         check("Блеснуть оружейным делом", "gunsmithTest", "gunsmithing", 17, "engineerJob",
-          "Вижу, руки на месте. Возьму в цех инженером.", state.engineerTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С оружием пока не убедил. Если знаешь технику, покажи на верстаке.");
+          "Вижу, руки на месте. Возьму в цех помощником инженера.", state.engineerTest === false ? "Обе попытки исчерпаны. Олег не берёт героя на работу." : "С оружием пока не убедил. Если знаешь технику, покажи на верстаке.");
       }
       break;
     case "keeper":
@@ -275,12 +302,20 @@ function renderStationDialogue() {
       if (technoparkDone) add("Другие задания · скоро", null, true);
       break;
     case "anya":
-      if (state.anyaJoined) add("Аня уже в команде", null, true);
+      if (state.anyaJoined) {
+        const period = campaign.goodsStock?.period ?? Math.floor(campaignCalendar(campaign).elapsedDays / 14);
+        add(state.medicJob ? "Работа в медпункте доступна" : "Спросить о работе в медпункте · Медицина 16", () => {
+          if (dialogueState().medicJob || dialogueState().medicJobAttemptPeriod === period) return;
+          const result = technoparkCheckResult(hero.name + " · Медицина", skillCheckValue(hero, "medicine"), 16);
+          const xp = result.success ? technoparkSkillExperience : 0;
+          saveStationDialogue({ ...dialogueState(), medicJob: result.success, medicJobAttemptPeriod: period,
+            anyaResult: result.text + (result.success ? " Аня: «Договорились, тебя ждут в медпункте». +5 опыта." :
+              " Аня: «Попробуй снова после следующего рабочего периода»." ) },
+          { hero: { ...hero, experience: (hero.experience ?? 0) + xp } });
+        }, state.medicJob || state.medicJobAttemptPeriod === period);
+      }
       else if (!technoparkDone) add("Сначала выполни задание Димы Лося", null, true);
-      else if (state.anyaTalk === false) add("Погасить долг аптекарю · 150 A", () => recruitStationAnya(state, hero, 150),
-        (hero.resources?.money ?? 0) < 1500);
-      else check("Предложить Ане вступить в команду · Разговор", "anyaTalk", "speech", 15, null,
-        "Хорошо, я пойду с тобой. Только дай собрать сумку.", "Я бы пошла, но должна аптекарю 150 A. Пока долг висит, уйти не могу.");
+      else add("Открыть команду", () => openStationScene("hero"));
       break;
   }
 }

@@ -39,7 +39,7 @@ function generateReward(level,r,c){
  return {items:items.map(x=>({...x,lootQualityResolved:true})),money,budget,min};
 }
 
-const draw = rng => { const reward=generateReward(1,rng,{itemValue:row=>Math.round(ITEMS[row.item].value*[1,2,3.5,6,8,11][row.quality??0])}); return {...reward,items:reward.items.map(row=>({...row,title:ITEMS[row.item].name}))}; };
+const draw = (rng, level = 1) => { const reward=generateReward(level,rng,{itemValue:row=>Math.round(ITEMS[row.item].value*[1,2,3.5,6,8,11][row.quality??0])}); return {...reward,items:reward.items.map(row=>({...row,title:ITEMS[row.item].name}))}; };
 draw.item = id => ITEMS[id];
 return draw;
 })();

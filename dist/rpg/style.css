@@ -114,6 +114,7 @@ main:has(.creation:not([hidden])) h1 { font-size: clamp(1.7rem, 5vw, 3rem); }
 #learn-skill-select { min-width: 0; width: 100%; padding: .6rem; font: inherit; }
 
 #shop-bag { display: grid; width: min(100%, 16rem); grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; padding: 0; list-style: none; }
+#shop-bag.campaign-inventory { width: 100%; grid-template-columns: repeat(auto-fill, 3rem); }
 #shop-bag li { position: relative; display: grid; place-items: center; aspect-ratio: 1; background: #101413ed; border: 1px solid #596454; }
 #shop-bag li svg { width: 52%; fill: none; stroke: #c1d299; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #shop-bag li > span:last-child { position: absolute; bottom: .1rem; right: .15rem; font-size: .75rem; }
@@ -210,8 +211,30 @@ body.game-mode {
 #station-navigation svg { width: 1.2rem; fill: none; stroke: var(--station-gold); stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; }
 #station-home-panel, #station-hero-panel { background: var(--station-panel); border: 1px solid var(--station-line); border-radius: .65rem; padding: .7rem; }
 #station-home-panel h3, #station-hero-panel h3 { margin: .25rem 0; }
-.station-status { padding-bottom: .65rem; margin-bottom: .65rem; border-bottom: 1px solid var(--station-line); }
-.station-status p, .station-status h4 { margin: .35rem 0; }
+.station-scene-visual { position: relative; }
+.station-scene-visual #station-scene-art { display: block; margin-inline: auto; }
+.station-scene-visual:has(.station-status:not([hidden])) #station-scene-art { min-height: 12rem; }
+.station-status {
+  position: absolute; inset: auto .45rem .45rem; padding: .5rem .65rem;
+  border: 1px solid var(--station-line); border-radius: .55rem;
+  background: #101810ed; color: #eef0de;
+}
+.station-status h3 { margin: 0; }
+.station-population { display: flex; align-items: center; gap: .3rem; }
+.station-person-icon { position: relative; display: inline-block; width: .68rem; height: .8rem; }
+.station-person-icon::before, .station-person-icon::after {
+  content: ""; position: absolute; left: 50%; transform: translateX(-50%); background: currentColor;
+}
+.station-person-icon::before { top: 0; width: .3rem; height: .3rem; border-radius: 50%; }
+.station-person-icon::after { bottom: 0; width: .63rem; height: .44rem; border-radius: .35rem .35rem .1rem .1rem; }
+.station-market-summary { margin-bottom: .65rem; }
+.station-market-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; }
+.station-market-heading span { font-size: .75rem; font-weight: normal; text-align: right; color: #a0a58e; }
+#station-home-panel #station-market-status {
+  margin: .15rem 0 0; padding: 0 .45rem;
+  border: 1px solid var(--station-line); border-radius: .4rem;
+}
+#station-market-status li:last-child { border-bottom: 0; }
 .station-status-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .55rem 0; }
 .station-status-metrics dd { margin: .15rem 0 0; font-weight: 700; }
 .station-status meter { display: block; width: 100%; height: .6rem; margin-top: .2rem; }
@@ -246,22 +269,49 @@ body.game-mode {
 #game-free-days { max-width: 4.9em; line-height: 1.15; color: #a7c28c; }
 .game-toolbar-actions { flex-wrap: wrap; }
 
-#hero-quick-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .35rem; }
-#hero-rig, #hero-quick-slots select { min-width: 0; padding: .35rem; color: inherit; background: var(--station-raised); border: 1px solid var(--station-line); border-radius: .4rem; }
+#hero-quick-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); gap: .35rem; }
+.hero-weapons-row, .hero-protection-row { display: grid; gap: .35rem; align-items: start; }
+.hero-weapons-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hero-protection-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.hero-equipment-cell { width: 100%; min-height: 4.5rem; display: grid; justify-items: center; align-content: center; gap: .2rem; padding: .3rem; font-size: .73rem; white-space: normal; overflow-wrap: anywhere; }
+.hero-equipment-cell svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: var(--station-gold); }
+#hero-equipment-picker { width: min(90vw, 26rem); max-height: 82dvh; padding: .75rem; background: var(--station-panel); color: inherit; border: 1px solid var(--station-line); border-radius: .65rem; }
+#hero-equipment-picker::backdrop { background: #080c09b8; }
+#hero-equipment-options { display: grid; gap: .3rem; margin-block: .5rem; }
+.hero-skills-details summary { cursor: pointer; color: var(--station-gold); font-weight: 700; }
 
 #station-roster, #station-hero-development, #hero-equipped-slots { display: grid; gap: .45rem; }
-.station-roster-card { display: flow-root; padding: .6rem; border: 1px solid var(--station-line); background: var(--station-raised); border-radius: .6rem; }
-.station-roster-card .review-photo { float: left; margin: .15rem .65rem .35rem 0; }
-.station-roster-card .roster-actions { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+#station-roster { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.station-roster-card { display: grid; justify-items: center; align-content: start; gap: .25rem; min-width: 0; padding: .3rem; }
+.station-roster-card strong { white-space: normal; overflow-wrap: anywhere; font-size: .85rem; }
+.station-roster-card[aria-pressed="true"], #station-inventory-filters [aria-pressed="true"] { border-color: var(--station-gold); }
+.roster-slot-portrait { position: relative; display: grid; place-items: center; width: min(100%, 4.5rem); aspect-ratio: 1; background: var(--station-bg); font-size: 1.5rem; }
+.roster-slot-portrait .portrait-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.roster-slot-portrait .single-portrait { background-size: cover; }
+.roster-level-plus { position: absolute; top: .1rem; right: .15rem; color: #a7ef77; background: #18251b; font-size: 1rem; border-radius: .3rem; padding: 0 .2rem; }
+.station-roster-card progress { width: 100%; height: .45rem; accent-color: #80cf69; }
+#station-roster-actions, #station-inventory-filters { display: flex; flex-wrap: wrap; gap: .3rem; margin-block: .4rem; }
+.station-hero-summary .review-photo { display: none; }
 .roster-actions button { text-align: center; padding: .35rem; font-size: .82em; overflow-wrap: anywhere; }
 #station-hero-detail, #station-hero-development { margin-top: .75rem; }
 #hero-equipped-slots label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: .35rem; }
 #hero-equipped-slots select { min-width: 0; padding: .35rem; border-radius: .4rem; }
 
-#station-hero-panel #station-hero-inventory { display: grid; width: min(100%, 16rem); grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
-#station-hero-panel #station-hero-inventory li { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: 0; border: 1px solid #596454; background: var(--station-bg); }
+#station-inventory-filters button { min-height: 1.65rem; padding: .15rem .4rem; font-size: .73rem; }
+#station-inventory-summary.overweight { color: #ed8b72; }
+#station-hero-panel #station-hero-inventory { display: grid; width: 100%; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+#station-hero-panel #station-hero-inventory li { display: grid; place-items: center; align-content: center; min-height: 96px; padding: 7px 4px; border: 1px solid #4b533d; border-radius: 8px; background: #232c20; text-align: center; }
 #station-hero-inventory svg { width: 52%; fill: none; stroke: var(--station-gold); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#station-hero-inventory li > span { position: absolute; bottom: .1rem; right: .15rem; font-size: .75rem; }
+#station-hero-inventory li > span { font-size: 10px; line-height: 1.3; overflow-wrap: anywhere; }
+#station-hero-inventory li > svg { width: 27px; height: 27px; }
+@media (max-width: 600px) {
+  #station-hero-panel #station-hero-inventory { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  #station-hero-panel #station-hero-inventory li { min-height: 86px; }
+  #station-hero-inventory li > svg { width: 23px; height: 23px; }
+}
+@media (max-width: 410px) {
+  #station-hero-panel #station-hero-inventory { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
 #station-recipe-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .3rem; }
 #station-recipe-tabs button { padding: .45rem .25rem; min-width: 0; overflow-wrap: anywhere; }
@@ -317,7 +367,9 @@ body.game-mode {
 #station-level-result { color: #a7ef70; }
 
 .game-mode #shop-content .trade-marked { outline: 2px solid #e6bf77; outline-offset: -2px; }
-#trade-sale-detail, #trade-deals { display: grid; gap: .45rem; padding: .6rem; border: 1px solid var(--station-line); border-radius: .6rem; background: var(--station-panel); }
+#trade-sale-detail, #trade-deals, #trade-sale-deal { display: grid; gap: .45rem; padding: .6rem; border: 1px solid var(--station-line); border-radius: .6rem; background: var(--station-panel); }
+#trade-buy-items { margin: 0; padding-inline-start: 1.15rem; }
+#trade-buy-items:empty, #trade-outcome:empty, #trade-sale-outcome:empty { display: none; }
 #trade-sale-quantity { width: 5rem; }
 .trade-deal { display: flex; flex-wrap: wrap; gap: .4rem; }
 .trade-deal p { flex: 0 0 100%; }
@@ -368,9 +420,11 @@ body.game-mode {
 
 .station-recovery-option { display: block; color: #a7c28c; margin-top: .15rem; }
 
-#station-hero-panel #station-hero-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(7rem,1fr)); gap: .35rem; }
-#station-hero-panel #station-hero-stats li { display: grid; gap: .1rem; padding: .35rem .45rem; border: 1px solid var(--station-line); border-radius: .4rem; background: var(--station-raised); }
-#station-hero-stats li > span { font-size: .79em; color: #a0a58e; }
+#station-hero-panel :is(#station-hero-stats, #station-hero-extra-stats) { display: grid; gap: .2rem; }
+#station-hero-panel #station-hero-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#station-hero-panel #station-hero-extra-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#station-hero-panel :is(#station-hero-stats, #station-hero-extra-stats) li { display: grid; gap: .05rem; padding: .18rem .28rem; border: 1px solid var(--station-line); border-radius: .3rem; background: var(--station-raised); }
+:is(#station-hero-stats, #station-hero-extra-stats) li > span { font-size: .79em; color: #a0a58e; overflow-wrap: anywhere; }
 #station-hero-stats .hero-attribute-remaining { color: #f5d365; }
 .level-perk-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap: .45rem; }
 .level-perk-card { border: 1px solid var(--station-line); border-radius: .45rem; background: var(--station-raised); }

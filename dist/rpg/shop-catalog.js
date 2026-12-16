@@ -1165,7 +1165,8 @@ const shopCatalog = {
       "price": 100,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 2. Вес — 1 кг. Тип — лёгкий. любой не проффессиональный шлем / каска )"
+      "combatStats": { "headArmor": 20 },
+      "description": "Защита головы — 20. Вес — 1 кг. Тип — лёгкий."
     },
     {
       "id": "tabletopHelmet45",
@@ -1173,7 +1174,8 @@ const shopCatalog = {
       "price": 200,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 3. Вес — 1 кг. Тип — лёгкий."
+      "combatStats": { "headArmor": 30 },
+      "description": "Защита головы — 30. Вес — 1 кг. Тип — лёгкий."
     },
     {
       "id": "tabletopHelmet46",
@@ -1181,7 +1183,8 @@ const shopCatalog = {
       "price": 500,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 3. Вес — 1 кг. Тип — лёгкий. доп защита от огня +1"
+      "combatStats": { "headArmor": 30, "thermalArmor": 10 },
+      "description": "Защита головы — 30. Вес — 1 кг. Тип — лёгкий. Термозащита +10."
     },
     {
       "id": "tabletopHelmet47",
@@ -1189,7 +1192,8 @@ const shopCatalog = {
       "price": 500,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 3. Вес — 1 кг. Тип — лёгкий. доп защита от взрыва +1"
+      "combatStats": { "headArmor": 30, "thermalArmor": 10 },
+      "description": "Защита головы — 30. Вес — 1 кг. Тип — лёгкий. Термозащита +10."
     },
     {
       "id": "tabletopHelmet48",
@@ -1197,7 +1201,8 @@ const shopCatalog = {
       "price": 600,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 4. Вес — 1 кг. Тип — лёгкий. хорошо защищает голову .... от дождя и солнечного удара"
+      "combatStats": { "headArmor": 40 },
+      "description": "Защита головы — 40. Вес — 1 кг. Тип — лёгкий."
     },
     {
       "id": "tabletopHelmet49",
@@ -1205,7 +1210,8 @@ const shopCatalog = {
       "price": 1200,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 4. Вес — 1 кг. Тип — лёгкий. доп. от взрыва +1 ИЛИ от огня +1 (выбор при покупке)"
+      "combatStats": { "headArmor": 40, "thermalArmor": 10 },
+      "description": "Защита головы — 40. Вес — 1 кг. Тип — лёгкий. Термозащита +10."
     },
     {
       "id": "tabletopHelmet50",
@@ -1213,7 +1219,8 @@ const shopCatalog = {
       "price": 1000,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 5. Вес — 1 кг. Тип — лёгкий. 1 класс по ГОСТ Р 50744-95"
+      "combatStats": { "headArmor": 50 },
+      "description": "Защита головы — 50. Вес — 1 кг. Тип — лёгкий."
     },
     {
       "id": "tabletopHelmet51",
@@ -1221,7 +1228,8 @@ const shopCatalog = {
       "price": 1600,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 6. Вес — 2 кг. Тип — средний."
+      "combatStats": { "headArmor": 60 },
+      "description": "Защита головы — 60. Вес — 2 кг. Тип — средний."
     },
     {
       "id": "tabletopHelmet52",
@@ -1229,7 +1237,8 @@ const shopCatalog = {
       "price": 2200,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 6. Вес — 2 кг. Тип — средний. доп. защита на глаза. от ослепления +2 к броску"
+      "combatStats": { "headArmor": 60, "thermalArmor": 10 },
+      "description": "Защита головы — 60. Вес — 2 кг. Тип — средний. Термозащита +10."
     },
     {
       "id": "tabletopHelmet53",
@@ -1237,7 +1246,8 @@ const shopCatalog = {
       "price": 2800,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 7. Вес — 2 кг. Тип — средний."
+      "combatStats": { "headArmor": 70 },
+      "description": "Защита головы — 70. Вес — 2 кг. Тип — средний."
     },
     {
       "id": "tabletopHelmet54",
@@ -1245,10 +1255,13 @@ const shopCatalog = {
       "price": 4400,
       "stack": false,
       "icon": "M3 16v-3a9 9 0 0 1 18 0v3H3Zm3 0v4h5l4-4M3 16h18",
-      "description": "Защита головы — 8. Вес — 2 кг. Тип — средний."
+      "combatStats": { "headArmor": 80 },
+      "description": "Защита головы — 80. Вес — 2 кг. Тип — средний."
     }
   ],
   "gear": [
+    { id: "caravanCrate", title: "Ящик каравана", stack: true, craftOnly: true,
+      icon: "M4 7h16v13H4zM4 11h16M9 7V4h6v3", description: "Закрытый ящик с товарами каравана." },
     { id: "gasMaskFilter", title: "Фильтр для противогаза", price: 200, stack: true, bulk: true,
       marketGroup: "filters", stationOnly: true, icon: "M5 8h14v12H5zM8 11v6m4-6v6m4-6v6",
       description: "Пополняет запас фильтров героя." },
@@ -1305,6 +1318,9 @@ const shopCatalog = {
     }
   ],
   "medicine": [
+    { id: "vodka", title: "Водка", price: 50, stack: true,
+      icon: "M9 3h6v4l3 5v8H6v-8l3-5Z",
+      description: "Боевая расходка. Даёт одну ступень опьянения до конца боя." },
     {
       id: "sterileBandage", title: "Стерильные бинты", stack: true, craftOnly: true,
       icon: "M5 8h14v12H5zM8 8V5h8v3m-6 7h4m-2-2v4",
