@@ -13,3 +13,5 @@ export function rollBuilding(random=Math.random){
  const total=min+Math.floor(random()*(max-min+1));
  return {id:info.id,total,remaining:total};
 }
+
+export function halveSearches(state){if(!state.rpgRules)return state;for(const b of Object.values(state.buildings??{})){if(b.rpgSearches)continue;const used=Math.max(0,(b.total??b.remaining)-b.remaining);b.total=Math.max(1,Math.ceil((b.total??b.remaining)/2));b.remaining=Math.max(0,b.total-Math.ceil(used/2));b.rpgSearches=true;}return state;}

@@ -1,3 +1,4 @@
+import {filterInterval,rpgEnabled} from './hike-rpg-rules.js';
 import {trapEvent} from './hike-trap.js';
 import {terrainAt} from './hike-terrain.js';
 import {TEST_HEROES} from './hike-party.js';
@@ -47,16 +48,20 @@ export const METRO = [
   ...ADDITIONAL_METRO.map(station=>({...station,grey:true})),
 ].map(station=>({...station,grey:stationFaction(station)==='ssm'?false:station.grey,faction:stationFaction(station),...geographicCell(station.lat,station.lon)})).filter(station=>distance(station)<=RADIUS);
 export const START_AREA=cells.filter(c=>distance(c)<=2).map(c=>key(c.q,c.r));
-export function initialState(){return {cellLevels:{...CELL_LEVELS},cellLevelsVersion:1,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,speed:20,speedVersion:2,filters:100,heroes:structuredClone(TEST_HEROES),checked:[...START_AREA],shops:[],pending:[],ended:false,explored:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])],seen:[...new Set([...START_AREA,...METRO.map(c=>key(c.q,c.r))])]};}
-export function prepareTravel(state){state=prepareCellLevels(state);return {...state,elapsedMinutes:state.elapsedMinutes??state.steps*20,speed:state.speedVersion===2?(state.speed??20):(state.speed===10?20:state.speed??20),speedVersion:2,filters:state.filters??100,heroes:state.heroes??structuredClone(TEST_HEROES),explored:[...new Set([...state.explored,...START_AREA])],checked:[...new Set([...(state.checked??state.explored),...START_AREA])],shops:(state.shops??[]).filter(id=>!START_AREA.includes(id)),pending:(state.pending??[]).filter(e=>!START_AREA.includes(e.cell))};}
-export function stepMinutes(state,target){return Math.max(1,Math.round((state.speed??20)*(state.explored.includes(key(target.q,target.r))?1:2)));}
+export const RPG_START_AREA=cells.filter(c=>distance(c)<=1).map(c=>key(c.q,c.r));
+export const startArea=()=>rpgEnabled()?RPG_START_AREA:START_AREA;
+export function migrateRpgStartArea(s){if(!s.rpgRules||s.startAreaVersion===2)return s;const forced=new Set(START_AREA.filter(id=>!RPG_START_AREA.includes(id)));const actual=new Set([key(s.q,s.r),...Object.keys(s.buildings??{})]);return {...s,startAreaVersion:2,explored:s.explored.filter(id=>!forced.has(id)||actual.has(id)),checked:(s.checked??[]).filter(id=>!forced.has(id)),seen:(s.seen??[]).filter(id=>!forced.has(id)||actual.has(id))};}
+
+export function initialState(){return {cellLevels:{...CELL_LEVELS},cellLevelsVersion:1,q:0,r:0,steps:0,elapsedMinutes:rpgEnabled()?0:TEST_DEPARTURE_MINUTES,speed:20,speedVersion:2,filters:100,heroes:structuredClone(TEST_HEROES),checked:[...startArea()],shops:[],pending:[],ended:false,explored:[...new Set([...startArea(),...(rpgEnabled()?[]:METRO.map(c=>key(c.q,c.r)))])],seen:[...new Set([...startArea(),...(rpgEnabled()?[]:METRO.map(c=>key(c.q,c.r)))])]};}
+export function prepareTravel(state){state=prepareCellLevels(state);return {...state,elapsedMinutes:state.elapsedMinutes??state.steps*20,speed:state.speedVersion===2?(state.speed??20):(state.speed===10?20:state.speed??20),speedVersion:2,filters:state.filters??100,heroes:state.heroes??structuredClone(TEST_HEROES),explored:[...new Set([...state.explored,...startArea()])],checked:[...new Set([...(state.checked??state.explored),...startArea()])],shops:(state.shops??[]).filter(id=>!startArea().includes(id)),pending:(state.pending??[]).filter(e=>!startArea().includes(e.cell))};}
+export function stepMinutes(state,target){return state.rpgRules?(state.explored.includes(key(target.q,target.r))?20:60):Math.max(1,Math.round((state.speed??20)*(state.explored.includes(key(target.q,target.r))?1:2)));}
 export function routeMinutes(state,path){let minutes=state.elapsedMinutes??state.steps*20;const explored=new Set(state.explored);for(const cell of path){minutes+=stepMinutes({...state,explored:[...explored]},cell);if(!isNight({elapsedMinutes:minutes}))explored.add(key(cell.q,cell.r));}return minutes;}
 export function travelClock(state){return clock((state.elapsedMinutes??state.steps*20)/20);}
 export function isNight(state){return travelClock(state).period==='Ночь';}
 export function logAction(state,text){const t=travelClock(state);return {...state,journal:[...(state.journal??[]),{day:t.day,time:t.time,text}]};}
 export function prepareFindings(state){return {...state,checked:state.checked??[...state.explored],shops:state.shops??[],pending:state.pending??[],rewards:state.rewards??[],ended:state.ended??false};}
 export function checkFindings(state,random=Math.random){
-  if(START_AREA.includes(key(state.q,state.r)))return state;
+  if(startArea().includes(key(state.q,state.r)))return state;
   if(isSafeCell(state))return cleanSafeCells(state);
   if(isNight(state))return state;
   state=prepareFindings(state);const id=key(state.q,state.r);
@@ -77,15 +82,15 @@ export function searchBuilding(state,random=Math.random){
  if(state.ended||state.pending?.length||isNight(state)||!building||building.remaining<=0)return state;
  if(building.occupant)return state;
  if(random()<.05)return {...state,buildings:{...state.buildings,[id]:{...building,occupant:{enemies:[structuredClone(HIKE_MONSTERS.slime)]}}}};
- state=applyTimedRadiation(state,40);
+ state=applyTimedRadiation(state,state.rpgRules?60:40);
  state=rollBuildingSearch(state,random);
- const before=state.elapsedMinutes,elapsedMinutes=before+40;
+ const before=state.elapsedMinutes,elapsedMinutes=before+(state.rpgRules?60:40);
  let filters=state.filters,heroes=structuredClone(state.heroes);
- for(let tick=Math.floor(before/20);tick<Math.floor(elapsedMinutes/20);tick++)for(const h of heroes){if(h.dead||h.hp<=0||h.unconscious)continue;if(filters>0)filters--;else h.unconscious=true;}
+ for(let tick=Math.floor(before/filterInterval(state));tick<Math.floor(elapsedMinutes/filterInterval(state));tick++)for(const h of heroes){if(h.dead||h.hp<=0||h.unconscious)continue;if(filters>0)filters--;else h.unconscious=true;}
  const failed=heroes.every(h=>h.dead||h.hp<=0||h.unconscious);
  return logAction(advanceWeather({...state,filters,heroes,elapsedMinutes,spentFilters:(state.spentFilters??0)+(state.filters-filters),failed,ended:failed,deathCell:failed?id:state.deathCell,buildings:{...state.buildings,[id]:{...state.buildings[id],remaining:building.remaining-1}}},elapsedMinutes),'Обыскали здание. Результаты поиска доступны для выбора.');
 }
-export function startHike(state){if(!state.ended)return state;return reveal({...state,q:0,r:0,steps:0,elapsedMinutes:TEST_DEPARTURE_MINUTES,filters:100,heroes:structuredClone(TEST_HEROES),ended:false,failed:false,pending:[]});}
+export function startHike(state){if(!state.ended)return state;return reveal({...state,q:0,r:0,steps:0,elapsedMinutes:state.rpgRules?0:TEST_DEPARTURE_MINUTES,filters:100,heroes:structuredClone(TEST_HEROES),ended:false,failed:false,pending:[]});}
 export function reveal(state){
   const defaults=initialState();
   return {...state,explored:[...new Set([...state.explored,...defaults.explored])],seen:[...new Set([...defaults.seen,...(state.seen??[]),...state.explored,...cells.filter(c=>distance(c,state)<=1).map(c=>key(c.q,c.r))])]};
@@ -95,7 +100,7 @@ export function move(state,target){
   state=applyTimedRadiation(state,stepMinutes(state,target));
   const before=state.elapsedMinutes??state.steps*20,elapsedMinutes=before+stepMinutes(state,target);
   let filters=state.filters??100,heroes=structuredClone(state.heroes??TEST_HEROES);
-  for(let tick=Math.floor(before/20);tick<Math.floor(elapsedMinutes/20);tick++)for(const hero of heroes){if(hero.unconscious)continue;if(filters>0)filters--;else hero.unconscious=true;}
+  for(let tick=Math.floor(before/filterInterval(state));tick<Math.floor(elapsedMinutes/filterInterval(state));tick++)for(const hero of heroes){if(hero.unconscious)continue;if(filters>0)filters--;else hero.unconscious=true;}
   const failed=heroes.every(h=>h.unconscious);
   const night=isNight({elapsedMinutes});
   return advanceWeather(reveal({...state,previousCell:{q:state.q,r:state.r},...target,steps:state.steps+1,elapsedMinutes,filters,spentFilters:(state.spentFilters??0)+(state.filters-filters),heroes,failed,ended:failed,deathCell:failed?key(target.q,target.r):state.deathCell,explored:night?state.explored:[...new Set([...state.explored,key(target.q,target.r)])]}),elapsedMinutes);

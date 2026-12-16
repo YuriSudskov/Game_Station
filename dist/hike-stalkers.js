@@ -6,6 +6,7 @@ import {healingSupplies,grenadeSupplies} from './kolom-jrpg.js';
 import {unloadHikeAmmo} from './hike-lifecycle.js';
 const allowed=new Set(['equip','unequipWeapon','unequipBody','unequipAccessory','pack','bandage','dressingKit','medicKit','doctorKit','broth','ghoulKebab','leaderKebab','mushroomTea','pukGrassDecoction']);
 export function stalkerAction(state,heroId,action,random=Math.random){
+ if(action.type==='sterileBandage'&&state.rpgRules){const s=structuredClone(state),h=s.heroes.find(h=>h.id===heroId),row=s.cargo?.find(r=>r.item==='sterileBandage'&&r.qty>0);if(s.ended||s.pending?.length||s.rest||!h||h.dead||h.hp<=0||!row)throw Error('Лечение сейчас недоступно.');if(h.hp>=effectiveMaxHp(h))return state;const medicine=h.rpgOriginal?.skills?.find(skill=>skill.id==='medicine')?.bonus??0;row.qty--;s.cargo=s.cargo.filter(r=>r.qty>0);h.hp=Math.min(effectiveMaxHp(h),h.hp+10+Math.floor(random()*11)+10*medicine);return s;}
  if(!allowed.has(action.type))throw Error('Действие недоступно в походе.');
  if(state.ended||state.pending?.length||state.rest)throw Error('Сначала завершите текущую сцену.');
  const hero=state.heroes.find(h=>h.id===heroId);if(!hero||hero.dead||hero.hp<=0)throw Error('Герой недоступен.');
@@ -42,9 +43,9 @@ export function renderStalkers({state:s,panel,selectedHero=0,onSelect,onAction})
   const total=Object.values(fields).reduce((n,f)=>n+(h[f]??0),0);section(`${title} · ${total} / ${limit}`);let visible=0;
   for(const [item,field]of Object.entries(fields)){const carried=h[field]??0,stock=count(item),others=s.heroes.filter(x=>x.id!==h.id).reduce((n,x)=>n+(x[field]??0),0);if(!carried&&!stock&&!others)continue;visible++;
    const close=itemMenu(`${ITEMS[item].name} · у героя ${carried} · в сумке ${stock}${others?' · у других '+others:''}`);
-   button('Снарядить 1',{type:'pack',item,qty:1},busy||stock<1||total>=limit);button('Взять максимум',{type:'pack',item,max:true},busy||stock<1||total>=limit);button('Вернуть 1',{type:'pack',item,qty:-1},busy||!carried);if(fields===healingSupplies)button('Применить',{type:item},busy||carried+stock<1);close();
+   if(!s.rpgRules)button('Снарядить 1',{type:'pack',item,qty:1},busy||stock<1||total>=limit);if(!s.rpgRules)button('Взять максимум',{type:'pack',item,max:true},busy||stock<1||total>=limit);if(!s.rpgRules)button('Вернуть 1',{type:'pack',item,qty:-1},busy||!carried);if(fields===healingSupplies)button('Применить',{type:item},busy||carried+stock<1);close();
   }
-  if(fields===healingSupplies)for(const item of ['broth','ghoulKebab','leaderKebab','mushroomTea','pukGrassDecoction'])if(count(item)){visible++;const close=itemMenu(`${ITEMS[item].name} · в сумке ${count(item)}`);button('Применить',{type:item},busy);close();}
+  if(fields===healingSupplies)for(const item of ['broth','ghoulKebab','leaderKebab','mushroomTea','pukGrassDecoction',...(s.rpgRules?['sterileBandage']:[])])if(count(item)){visible++;const close=itemMenu(`${ITEMS[item].name} · в сумке ${count(item)}`);button('Применить',{type:item},busy);close();}
   if(!visible)text('Нет доступных расходников.');
  }
 }
