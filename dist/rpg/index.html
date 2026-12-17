@@ -127,7 +127,7 @@
 <section id="profession" class="creation" hidden>
 <h2 id="profession-title" tabindex="-1">Шаг 4. Профессия и параметры</h2>
 <img class="stage-art profession-art" src="expedition-prep.jpg" alt="Участники вылазки проверяют снаряжение перед выходом">
-<p>Выбери профессию и распредели все 8 очков. В один параметр можно вложить до 6.</p>
+<p>Выбери профессию и распредели все <span id="attribute-budget">8</span> очков. В один параметр можно вложить до 6.</p>
 <fieldset id="profession-options">
 <legend>Профессия</legend>
 <label class="choice"><input type="radio" name="profession" value="saboteur"><span><strong>Диверсант</strong><span class="choice-detail">Специализируется на уклонении и сражается в ближнем бою.</span></span></label>
@@ -247,6 +247,10 @@
 <div id="shop-categories" aria-label="Разделы магазина"></div>
 <div id="shop-goods" class="shop-goods" aria-label="Предметы выбранного раздела"></div>
 <p id="shop-empty" hidden>Шлемы — скоро.</p>
+<details id="shop-throwing-drafts" hidden>
+  <summary>Метательное оружие · черновики</summary>
+  <ul id="shop-throwing-draft-list"></ul>
+</details>
 <div id="shop-detail" hidden>
 <h3 id="shop-item-title"></h3>
 <p id="shop-item-details"></p>
@@ -300,12 +304,20 @@
 <button id="restart-campaign">Начать сначала</button>
 <button id="exit-game-menu">На стартовый экран</button>
 </section>
+<section id="campaign-defeat" class="creation" hidden>
+<h2 id="campaign-defeat-title" tabindex="-1">Поражение</h2>
+<p id="campaign-defeat-reason"></p>
+<button id="collect-spirit" class="primary">Собрать очки Духа и начать сначала</button>
+</section>
 <section id="spirit" class="creation" hidden>
 <h2 id="spirit-title" tabindex="-1">Дух игрока</h2>
 <p id="spirit-loss" role="status" hidden></p>
 <p id="spirit-progress"></p>
-<label class="choice"><input id="spirit-money-bonus" type="checkbox"> +10 A в следующей кампании · 1 очко духа</label>
-<p>Очко списывается при старте кампании.</p>
+<img class="spirit-art" src="spirit-tunnel.webp" alt="Над погибшим сталкером в тёмном тоннеле парит его дух">
+<p id="spirit-last-earned"></p>
+<p>Купленные бонусы действуют во всех новых кампаниях.</p>
+<div id="spirit-upgrades" class="spirit-upgrades"></div>
+<button id="spirit-new-game" class="primary">Начать новую кампанию</button>
 <button data-back>Назад</button>
 </section>
 <section id="settings" hidden>

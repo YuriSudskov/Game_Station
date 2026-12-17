@@ -7,11 +7,23 @@ const storageKey = "avtozavodskaya.expeditions.v1";
 if (window.location.protocol === "file:") get("open-old-station").href = "http://127.0.0.1:4173/";
 const baseQuickSlots = 2;
 const initialProfile = {
-  spirit: { level: 0, experience: 0, points: 0, bonuses: [], revealed: false },
+  spirit: { level: 0, experience: 0, points: 0, upgrades: {}, revealed: false },
   settings: { largeText: false, reduceMotion: false },
   campaign: null,
   templates: [null, null, null]
 };
+
+const spiritUpgrades = [
+  { id: "attributes", label: "+1 очко характеристик", costs: [3, 5, 7] },
+  { id: "skills", label: "+1 стартовый навык", costs: [2, 4, 6] },
+  { id: "health", label: "+20 стартовых НР", costs: [2, 3, 4] },
+  { id: "treats", label: "+1 стартовая плюшка", costs: [1, 1, 1, 1, 1] },
+  { id: "money", label: "+20 A на стартовую закупку", cost: 1 }
+];
+
+function spiritRank(id, purchases = profile.spirit.upgrades) {
+  return purchases?.[id] ?? 0;
+}
 
 let profile = initialProfile;
 try {
@@ -160,7 +172,7 @@ function show(screen, focusId) {
   document.body.classList.toggle("game-mode", Boolean(inGame));
   get("game-toolbar").hidden = !inGame;
   if (inGame) refreshGameToolbar();
-  for (const id of ["loading", "menu", "intro", "creator", "origin", "identity", "legend", "profession", "skills", "perks", "review", "bonus-skills", "upgrades", "shop", "settings", "campaign", "station-life-intro", "station-life", "game-system-menu", "spirit", "technopark"]) {
+  for (const id of ["loading", "menu", "intro", "creator", "origin", "identity", "legend", "profession", "skills", "perks", "review", "bonus-skills", "upgrades", "shop", "settings", "campaign", "station-life-intro", "station-life", "game-system-menu", "campaign-defeat", "spirit", "technopark"]) {
     get(id).hidden = id !== screen;
   }
   get("continue").disabled = !profile.campaign;
@@ -178,7 +190,10 @@ function needsStationRoutine(campaign) {
 
 function openCampaign() {
   const deadline = legendDeadlineLoss(profile.campaign);
-  if (deadline && closeCampaignToSpirit(deadline)) return;
+  if (deadline || profile.campaign.lossReason || profile.campaign.technopark?.stage === "defeat") {
+    openCampaignDefeat(deadline || profile.campaign.lossReason || "В вылазке никто не выжил.");
+    return;
+  }
   if (profile.campaign.stationLifeIntroPending) {
     show("station-life-intro", "station-life-intro-title");
     return;
@@ -1262,7 +1277,8 @@ function updateRosterHero(index, update) {
     if (--inventory[id] === 0) delete inventory[id];
   }
   roster[index] = next;
-  if (save({ ...profile, campaign: { ...campaign, inventory, hero: roster[0], companions: roster.slice(1) } })) {
+  if (save({ ...profile, campaign: { ...campaign, inventory, hero: roster[0], companions: roster.slice(1),
+    spiritEarned: (campaign.spiritEarned ?? 0) + Math.max(0, (next.level ?? 1) - (previous.level ?? 1)) } })) {
     updateBonusButton("campaign-bonus-skills", profile.campaign.hero.pendingBonusSkills ?? 0);
     refreshGameToolbar();
     renderStationRoster();
@@ -1343,7 +1359,7 @@ function renderStationRoster() {
   const actions = get("station-roster-actions");
   actions.replaceChildren();
   if (selected.dead) {
-    actions.append(rosterButton("Восстановить · скоро", null, true), rosterButton("Похоронить · скоро", null, true));
+    actions.append(rosterButton("Восстановить · скоро", null, true), rosterButton("Похоронить", () => buryStationCompanion(selected), !selectedRosterIndex || temporary));
   } else if (!temporary) {
     const level = rosterButton("Поднять уровень", () => open(selectedRosterIndex, "level"), !rosterCanLevel(selected));
     if (rosterCanLevel(selected)) level.className = "level-ready";
@@ -1362,6 +1378,19 @@ function renderStationRoster() {
   if (development) renderRosterDevelopment(selected);
   if (leveling) renderLevelUp(selected);
   renderStationHeroInventory();
+}
+
+function buryStationCompanion(hero) {
+  const { campaign } = profile;
+  const companions = campaign.companions ?? [];
+  if (!hero.dead || !companions.includes(hero) || !window.confirm("Похоронить: " + hero.name + "?")) return;
+  const inventory = { ...sharedCampaignInventory() };
+  for (const id of assignedItems(hero)) inventory[id] = (inventory[id] ?? 0) + 1;
+  if (save({ ...profile, campaign: { ...campaign, inventory, companions: companions.filter(member => member !== hero),
+    spiritEarned: (campaign.spiritEarned ?? 0) + 1 } })) {
+    selectedRosterIndex = 0;
+    renderStationRoster();
+  }
 }
 
 function rosterCanLevel(hero) {
@@ -1871,9 +1900,7 @@ function displaySavedTechnopark(mission, bannerShown = false) {
     return;
   }
   if (mission.stage === "defeat") {
-    get("technopark-mission").hidden = false;
-    get("inspect-technopark").setAttribute("aria-expanded", "true");
-    openStationScene("missions");
+    openCampaignDefeat("В вылазке никто не выжил.");
   } else {
     openTechnopark();
   }
@@ -2079,6 +2106,16 @@ function completedMissionCount(campaign) {
     campaign.technopark?.stage === "complete");
 }
 
+function recordMissionCompletion(campaign, id, { tutorial = false } = {}) {
+  const achievements = campaignAchievements(campaign);
+  achievements.add(id);
+  return {
+    completedMissionCount: completedMissionCount(campaign) + 1,
+    completedMainMissionCount: (campaign.completedMainMissionCount ?? 0) + Number(!tutorial),
+    completedAchievements: [...achievements]
+  };
+}
+
 function collectTechnoparkReward() {
   const { campaign } = profile;
   const mission = campaign.technopark;
@@ -2094,8 +2131,7 @@ function collectTechnoparkReward() {
     guest: mission.guestParticipates ? null : campaign.guest,
     stationDialogue: campaign.stationDialogue?.armorLoan === "issued"
       ? { ...campaign.stationDialogue, armorLoan: "due" } : campaign.stationDialogue,
-    completedMissionCount: completedMissionCount(campaign) + 1,
-    completedAchievements: [...new Set([...campaignAchievements(campaign), "technopark-tunnel"])]
+    ...recordMissionCompletion(campaign, "technopark-tunnel", { tutorial: true })
   });
 }
 
@@ -2183,11 +2219,16 @@ function openTechnopark() {
       if (mission.medicalNote) text += " " + mission.medicalNote;
       const strength = treatmentStrength(profile.campaign.hero);
       text += " Сила для лечения: " + strength + ".";
-      for (const [id] of Object.entries(technoparkMedicines)) {
-        const name = shopCatalog.medicine.find(item => item.id === id).title;
-        const count = technoparkSupplyCount(id);
-        if (count) add(technoparkSkillAction("Применить: " + name + " ×" + count + " · 1 Сила", "medicine"), () => healAfterTechnoparkFight(id),
-          mission.hp >= technoparkMaxHealth() || !strength);
+      const patients = technoparkPatients(mission);
+      for (const patient of patients) {
+        if (patient.index) text += " " + patient.name + ": " + patient.hp + " из " + patient.max + " НР.";
+        if (patient.hp >= patient.max) continue;
+        for (const id of Object.keys(technoparkMedicines)) {
+          const count = technoparkSupplyCount(id);
+          const name = shopCatalog.medicine.find(item => item.id === id).title;
+          if (count) add(technoparkSkillAction(patient.name + " · " + name + " ×" + count + " · 1 Сила", "medicine"),
+            () => healAfterTechnoparkFight(id, patient.index), !strength);
+        }
       }
       const flag = rats ? "searched" : "searchedGuard";
       if (mission[flag]) text += " " + (mission.loot?.[flag] ?? "Осмотр завершён.");
@@ -2225,7 +2266,13 @@ function openTechnopark() {
     case "battle":
       text = mission.kind === "rats" ? "Стая крыс бросается на героя." : "На шум прибегает Страж.";
       renderTechnoparkHex(mission);
-      renderTechnoparkControls(mission, actions);
+      if (mission.units[0].hp > 0) {
+        if (mission.painPending) renderTechnoparkPainChoice(mission, actions);
+        else renderTechnoparkControls(mission, actions);
+      } else {
+        text = "Герой повержен. Союзники продолжают бой.";
+        actions.append(get("technopark-end-turn"));
+      }
       break;
     case "rescue":
       art.src = "technopark-rescue-art.png";
@@ -2289,16 +2336,30 @@ function healOnStation(id) {
   if (save({ ...profile, campaign: { ...campaign, ...changes, hero: nextHero } })) openStationScene("home");
 }
 
-function healAfterTechnoparkFight(id) {
+function technoparkPatients(mission) {
+  const { hero, guest } = profile.campaign;
+  const patients = [{ index: 0, name: hero.name, hp: mission.hp, max: technoparkMaxHealth() }];
+  mission.units?.forEach((unit, index) => {
+    if (unit.ally && unit.hp > 0 && (unit.guest || mission.stage === "guard-aftermath")) {
+      patients.push({ index, name: unit.name, hp: unit.hp, max: unit.guest ? guest?.health ?? 120 : 140 });
+    }
+  });
+  return patients;
+}
+
+function healAfterTechnoparkFight(id, index = 0) {
   const { hero, technopark: mission } = profile.campaign;
   if (!["corpse", "rat-aftermath", "guard-aftermath"].includes(mission.stage)) return;
-  const max = technoparkMaxHealth();
-  if (mission.hp >= max || !technoparkMedicines[id] || !treatmentStrength(hero)) return;
+  const patient = technoparkPatients(mission).find(choice => choice.index === index);
+  if (!patient || patient.hp >= patient.max || !technoparkMedicines[id] || !treatmentStrength(hero)) return;
   const changes = consumeTechnoparkSupply(id);
   if (!changes) return;
   const roll = medicineRecovery(id, hero);
-  const gain = Math.min(max - mission.hp, roll);
-  saveTechnopark({ ...mission, hp: mission.hp + gain, medicalNote: "Восстановлено " + gain + " НР. Потрачено 1 очко Силы." },
+  const gain = Math.min(patient.max - patient.hp, roll);
+  const hp = patient.hp + gain;
+  const units = mission.units?.map((unit, slot) => slot === index ? { ...unit, hp } : unit);
+  saveTechnopark({ ...mission, units, hp: index ? mission.hp : hp,
+    medicalNote: patient.name + ": восстановлено " + gain + " НР. Потрачено 1 очко Силы." },
     { ...changes, hero: spendTreatmentStrength(changes.hero ?? hero) });
 }
 
@@ -2400,6 +2461,17 @@ async function playTechnoparkEnemyFrames(mission, frames) {
         ring.setAttribute("class", "hex-blast-flash");
         arena.append(ring);
         await delay(380);
+      } else if (frame.pain) {
+        const arena = get("technopark-grid");
+        const victim = frame.units[frame.pain.target];
+        const [x, y] = technoparkCellCenter(victim.q, victim.r);
+        const popup = document.createElementNS(arena.namespaceURI, "text");
+        popup.setAttribute("class", "hex-run-popup");
+        popup.setAttribute("x", x);
+        popup.setAttribute("y", y - 47);
+        popup.textContent = frame.pain.title;
+        arena.append(popup);
+        await delay(700);
       } else if (frame.attack) {
         const { target, hit } = frame.attack;
         const actor = frame.units[frame.actor];
@@ -2518,6 +2590,41 @@ function runTechnoparkHero(mission) {
   if (mission !== profile.campaign.technopark || mission.stage !== "battle" || mission.acted) return;
   saveTechnopark({ ...mission, steps: mission.steps + technoparkRunSteps, acted: true, attack: null,
     movementChoice: "run", combatNote: "Бег · +" + technoparkRunSteps + " клетки." });
+}
+
+function technoparkPainCheck(damage, remainingHp, maxHp, hero, roll = rollBetween) {
+  if (remainingHp <= 0 || damage * 10 <= maxHp) return null;
+  const dc = 5 + Math.round(damage / 20);
+  const die = roll(1, 20);
+  const bonus = (hero.attributes?.perception ?? 0) + (hero.legend === "ussr" ? 2 : 0);
+  const total = die + bonus;
+  const passed = total >= dc;
+  const title = passed ? "Сила воли" : "Больно";
+  return { passed, title, note: title + " · Восприятие: " + die + " + " + bonus + " = " + total + " · сложность " + dc };
+}
+
+function painAttributeAvailable(hero, attribute) {
+  return (hero.attributes?.[attribute] ?? 0) > (hero.spentAttributes?.[attribute] ?? 0);
+}
+
+function renderTechnoparkPainChoice(mission, actions) {
+  const { hero } = profile.campaign;
+  const note = document.createElement("p");
+  note.textContent = mission.painNote ?? "Больно. Потрать Волю или пропусти ход.";
+  actions.append(note);
+  const options = [["perception", "Потратить 1 Волю"]];
+  if (heroPerks(hero).some(id => id === "engineer-27" || id === "heavy-tank-13")) {
+    options.push(["strength", "Каменная стена · потратить 1 Силу"]);
+  }
+  for (const [attribute, label] of options) {
+    actions.append(rosterButton(label, () => {
+      if (profile.campaign.technopark !== mission || !painAttributeAvailable(profile.campaign.hero, attribute)) return;
+      const spentAttributes = { ...hero.spentAttributes, [attribute]: (hero.spentAttributes?.[attribute] ?? 0) + 1 };
+      saveTechnopark({ ...mission, painPending: false, combatNote: "Герой преодолел боль." },
+        { hero: { ...hero, spentAttributes } });
+    }, !painAttributeAvailable(hero, attribute)));
+  }
+  actions.append(rosterButton("Пропустить ход", () => endTechnoparkTurn(true)));
 }
 
 function renderTechnoparkControls(mission, actions) {
@@ -2661,9 +2768,10 @@ function technoparkBurstRules(item) {
 }
 
 function technoparkHexAction(q, r) {
+  if (profile.campaign.technopark?.units?.[0]?.hp === 0) return;
   if (technoparkAnimating) return;
   const original = profile.campaign.technopark;
-  if (original.stage !== "battle") return;
+  if (original.stage !== "battle" || original.painPending) return;
   const mission = structuredClone(original);
   const { units } = mission;
   const hero = units[0];
@@ -2685,12 +2793,18 @@ function technoparkHexAction(q, r) {
     if (mission.acted || distance(hero, {q,r}) > grenadeRange({strength: technoparkStrength()})) return;
     changes = consumeTechnoparkSupply(grenade.id, true);
     if (!changes) return;
+    let selfPain;
     for (const unit of units.filter(unit => unit.hp > 0 && distance(unit, {q,r}) <= 1)) {
-      unit.hp = Math.max(0, unit.hp - rollBetween(grenade.hex.min, grenade.hex.max));
+      const damage = rollBetween(grenade.hex.min, grenade.hex.max);
+      unit.hp = Math.max(0, unit.hp - damage);
+      if (unit.hero) selfPain = technoparkPainCheck(damage, unit.hp, technoparkMaxHealth(), profile.campaign.hero);
     }
+    if (selfPain && !selfPain.passed) mission.painNextTurn = selfPain.note;
     mission.acted = true;
     mission.combatNote = grenade.title + " · взрыв.";
     mission.enemyFrames = [{ actor: 0, units: original.units, blast: { q, r }, note: mission.combatNote }];
+    if (selfPain) mission.enemyFrames.push({ actor: 0, units: structuredClone(units),
+      pain: { target: 0, title: selfPain.title }, note: selfPain.note });
   } else if (target) {
     const weapons = technoparkWeapons();
     const extraMelee = mission.attack === "melee-move";
@@ -2769,14 +2883,13 @@ function technoparkHexAction(q, r) {
     hero.r = r;
     mission.steps -= route.length;
   }
-  if (!hero.hp && !rescueTechnoparkHeroForCat(mission)) {
+  if (!hero.hp) rescueTechnoparkHeroForCat(mission);
+  if (!units.some(unit => (unit.hero || unit.ally) && unit.hp > 0)) {
     mission.stage = "defeat";
     changes = { ...changes, hero: { ...(changes?.hero ?? profile.campaign.hero), dead: true } };
   } else if (enemies.every(enemy => enemy.hp === 0)) {
-    mission.hp = hero.hp;
-    mission.stage = mission.kind === "rats" ? "rat-aftermath" : "guard-aftermath";
-    mission.medicalNote = "";
-    if (mission.kind === "rats") mission.ratsCleared = true;
+    saveTechnopark(finishTechnoparkFight(mission), changes);
+    return;
   }
   saveTechnopark(mission, changes);
 }
@@ -2816,6 +2929,20 @@ function rescueTechnoparkHeroForCat(mission) {
   return true;
 }
 
+function finishTechnoparkFight(mission) {
+  const recovered = [];
+  for (const unit of mission.units) {
+    if ((unit.hero || unit.ally) && unit.hp === 0) {
+      unit.hp = 1;
+      recovered.push(unit.name);
+    }
+  }
+  return { ...mission, hp: mission.units[0].hp,
+    stage: mission.kind === "rats" ? "rat-aftermath" : "guard-aftermath",
+    ratsCleared: mission.ratsCleared || mission.kind === "rats",
+    medicalNote: recovered.length ? "Восстановлены до 1 НР: " + recovered.join(", ") + "." : "" };
+}
+
 function runTechnoparkEnemyTurns(mission, indices) {
   const hero = mission.units[0];
   const frames = [];
@@ -2829,9 +2956,7 @@ function runTechnoparkEnemyTurns(mission, indices) {
     if (unit.knockedDown) { unit.knockedDown = false; frame(index, 260, unit.name + " встаёт."); continue; }
     if (unit.ally) {
       const enemy = mission.units.find(target => !target.hero && !target.ally && target.hp > 0);
-      const aftermath = mission.kind === "rats" ? "rat-aftermath" : "guard-aftermath";
-      if (!enemy) return { ...mission, hp: hero.hp, stage: aftermath, medicalNote: "",
-        ratsCleared: mission.ratsCleared || mission.kind === "rats" };
+      if (!enemy) return finishTechnoparkFight(mission);
       if (distance(unit, enemy) > 4) advanceTechnoparkUnit(unit, enemy, mission.units, 4, () => frame(index, 170));
       if (distance(unit, enemy) <= 4 && unit.ammo > 0) {
         const shots = Math.min(3, unit.ammo);
@@ -2842,13 +2967,13 @@ function runTechnoparkEnemyTurns(mission, indices) {
         mission.combatNote = unit.name + ": " + damage + " урона · осталось " + unit.ammo + " патронов.";
         frame(index, 350, mission.combatNote);
         if (!mission.units.some(target => !target.hero && !target.ally && target.hp > 0))
-          return { ...mission, hp: hero.hp, stage: aftermath, medicalNote: "",
-            ratsCleared: mission.ratsCleared || mission.kind === "rats" };
+          return finishTechnoparkFight(mission);
       }
       continue;
     }
     const target = mission.units.filter(candidate => (candidate.hero || candidate.ally) && candidate.hp > 0)
       .sort((a, b) => distance(unit, a) - distance(unit, b))[0];
+    if (!target) return { ...mission, stage: "defeat" };
     advanceTechnoparkUnit(unit, target, mission.units, 4, () => frame(index, 170));
     if (distance(unit, target) > 1) {
       unit.ran = advanceTechnoparkUnit(unit, target, mission.units, technoparkRunSteps, () => frame(index, 140));
@@ -2872,22 +2997,41 @@ function runTechnoparkEnemyTurns(mission, indices) {
         { target: mission.units.indexOf(target), hit: strike.hit });
       target.hp = Math.max(0, target.hp - strike.damage);
       frame(index, 110);
+      if (target.hero) {
+        const pain = technoparkPainCheck(strike.damage, target.hp, technoparkMaxHealth(), profile.campaign.hero);
+        if (pain) {
+          if (!pain.passed) {
+            mission.painPending = true;
+            mission.painNote = pain.note;
+          }
+          frames.push({ actor: index, units: structuredClone(mission.units),
+            pain: { target: mission.units.indexOf(target), title: pain.title }, note: pain.note });
+        }
+      }
     }
     unit.armInjury = false;
-    if (!hero.hp) {
-      if (!rescueTechnoparkHeroForCat(mission)) return { ...mission, stage: "defeat" };
+    if (!hero.hp && rescueTechnoparkHeroForCat(mission)) {
       frame(0, 0, mission.combatNote);
       return mission;
+    }
+    if (!mission.units.some(candidate => (candidate.hero || candidate.ally) && candidate.hp > 0)) {
+      return { ...mission, stage: "defeat" };
     }
   }
   return mission;
 }
 
-get("technopark-end-turn").onclick = () => {
+get("technopark-end-turn").onclick = () => endTechnoparkTurn();
+
+function endTechnoparkTurn(skipPain = false) {
   if (technoparkAnimating) return;
   const { campaign } = profile;
-  if (campaign.technopark.stage !== "battle") return;
-  const mission = structuredClone(campaign.technopark);
+  const current = campaign?.technopark;
+  if (current?.stage !== "battle" || Boolean(current.painPending) !== skipPain) return;
+  const mission = structuredClone(current);
+  mission.painPending = Boolean(mission.painNextTurn);
+  mission.painNote = mission.painNextTurn;
+  mission.painNextTurn = undefined;
   const order = mission.order ?? mission.units.map((_, index) => index);
   const heroIndex = order.indexOf(0);
   for (const unit of mission.units) unit.ran = false;
@@ -2897,7 +3041,7 @@ get("technopark-end-turn").onclick = () => {
     return;
   }
   saveTechnopark({ ...updated, acted: false, steps: mission.moveBudget ?? heroHexMovement(campaign.hero), movementChoice: null, aimBonus: 0, aimTarget: "body", fireMode: "single", round: (mission.round ?? 1) + 1, attack: null });
-};
+}
 
 function applySettings() {
   document.documentElement.classList.toggle("large-text", profile.settings.largeText);
@@ -2939,6 +3083,10 @@ function finishIntro() {
   show("creator", "custom-hero");
 }
 get("new-game").onclick = () => {
+  if (profile.campaign) {
+    get("restart-campaign").click();
+    return;
+  }
   introIndex = 0;
   renderIntro();
 };
@@ -2988,16 +3136,27 @@ function campaignAchievements(campaign) {
 get("restart-campaign").onclick = () => {
   const { campaign } = profile;
   if (!campaign) return;
-  const earned = campaignAchievements(campaign).size;
+  const earned = campaignSpiritPoints(campaign);
   if (!window.confirm("Завершить текущую кампанию и начать сначала? Опыт духа за достижения: +" + earned + ".")) return;
   closeCampaignToSpirit();
 };
 
+function campaignSpiritPoints(campaign) {
+  return (campaign.spiritEarned ?? 0) + (campaign.completedMainMissionCount ?? 0);
+}
+
+function openCampaignDefeat(reason) {
+  get("campaign-defeat-reason").textContent = reason;
+  get("collect-spirit").onclick = () => closeCampaignToSpirit(reason);
+  show("campaign-defeat", "campaign-defeat-title");
+}
+
 function closeCampaignToSpirit(loss = "") {
   const { campaign, spirit } = profile;
-  const earned = campaignAchievements(campaign).size;
+  if (!campaign) return false;
+  const earned = campaignSpiritPoints(campaign);
   const nextSpirit = {
-    ...spirit, lastLoss: loss, revealed: true, experience: spirit.experience + earned,
+    ...spirit, lastLoss: loss, lastEarned: earned, revealed: true, experience: spirit.experience + earned,
     level: spirit.level + earned, points: spirit.points + earned
   };
   if (!save({ ...profile, spirit: nextSpirit, campaign: null })) return false;
@@ -3011,17 +3170,32 @@ function openSpirit() {
   get("spirit-loss").textContent = spirit.lastLoss ?? "";
   get("spirit-progress").textContent = "Уровень " + spirit.level + " · опыт " + spirit.experience +
     " · очки духа " + spirit.points;
-  const toggle = get("spirit-money-bonus");
-  toggle.checked = spirit.bonuses.includes("starting-money");
-  toggle.disabled = spirit.points < 1;
+  get("spirit-last-earned").textContent = spirit.lastEarned == null ? "" :
+    "За завершённую кампанию получено очков Духа: " + spirit.lastEarned + ".";
+  const list = get("spirit-upgrades");
+  list.replaceChildren(...spiritUpgrades.map(upgrade => {
+    const rank = spiritRank(upgrade.id);
+    const cost = upgrade.costs ? upgrade.costs[rank] : upgrade.cost;
+    const label = upgrade.label + " · куплено " + rank;
+    return rosterButton(label + (cost == null ? " · максимум" : " · цена " + cost),
+      () => buySpiritUpgrade(upgrade.id), cost == null || spirit.points < cost || Boolean(profile.campaign));
+  }));
   show("spirit", "spirit-title");
 }
 
+function buySpiritUpgrade(id) {
+  const { spirit, campaign } = profile;
+  const upgrade = spiritUpgrades.find(choice => choice.id === id);
+  if (!upgrade || !spirit.revealed || campaign) return;
+  const rank = spiritRank(id);
+  const cost = upgrade.costs ? upgrade.costs[rank] : upgrade.cost;
+  if (cost == null || spirit.points < cost) return;
+  if (save({ ...profile, spirit: { ...spirit, points: spirit.points - cost,
+    upgrades: { ...spirit.upgrades, [id]: rank + 1 } } })) openSpirit();
+}
+
 get("open-spirit").onclick = openSpirit;
-get("spirit-money-bonus").onchange = ({ target }) => {
-  const spirit = { ...profile.spirit, bonuses: target.checked ? ["starting-money"] : [] };
-  if (!save({ ...profile, spirit })) target.checked = profile.spirit.bonuses.includes("starting-money");
-};
+get("spirit-new-game").onclick = () => get("new-game").click();
 
 for (const button of document.querySelectorAll("[data-back]")) {
   button.onclick = () => {
@@ -3222,13 +3396,14 @@ const attributes = [
 
 
 function pointsLeft() {
-  return attributeBudget - Object.values(draft.attributes).reduce((sum, value) => sum + value, 0);
+  return attributeBudget + spiritRank("attributes") - Object.values(draft.attributes).reduce((sum, value) => sum + value, 0);
 }
 
 function updateProfession() {
   const remaining = pointsLeft();
   get("points-left").textContent = remaining;
-  get("starting-hp").textContent = 120 + 30 * startingAttribute("strength") + (draftOrigin()?.hp ?? 0);
+  get("attribute-budget").textContent = attributeBudget + spiritRank("attributes");
+  get("starting-hp").textContent = 120 + 30 * startingAttribute("strength") + (draftOrigin()?.hp ?? 0) + 20 * spiritRank("health");
   for (const [key] of attributes) {
     get(key + "-value").textContent = draft.attributes[key];
     get(key + "-minus").disabled = draft.attributes[key] === 0;
@@ -3306,7 +3481,7 @@ const skillGroups = {
 };
 
 function skillLimit() {
-  return 2 + startingAttribute("intelligence") + (draftOrigin()?.skillSlots ?? 0);
+  return 2 + startingAttribute("intelligence") + (draftOrigin()?.skillSlots ?? 0) + spiritRank("skills");
 }
 
 function updateSkillSelection() {
@@ -3661,15 +3836,15 @@ function improvedAttribute(key) {
 }
 
 function draftHealth() {
-  return 120 + 30 * improvedAttribute("strength") + purchases.health + (draftOrigin()?.hp ?? 0);
+  return 120 + 30 * improvedAttribute("strength") + purchases.health + (draftOrigin()?.hp ?? 0) + 20 * spiritRank("health");
 }
 
 // Store money in tenths of A, as in the catalog.
 function availableResources() {
   const nationality = draftOrigin();
   return {
-    money: 2000 + 200 * startingAttribute("perception") + 10 * (nationality?.money ?? 0) - purchases.money,
-    treats: 3 + improvedAttribute("perception") + (nationality?.treats ?? 0) - purchases.treats
+    money: 2000 + 200 * startingAttribute("perception") + 10 * (nationality?.money ?? 0) + 200 * spiritRank("money") - purchases.money,
+    treats: 3 + improvedAttribute("perception") + (nationality?.treats ?? 0) + spiritRank("treats") - purchases.treats
   };
 }
 
@@ -3812,6 +3987,20 @@ function renderShopSelection() {
 
 function renderShopGoods() {
   const [section, stock] = shopSections[shopCategory];
+  const throwing = get("shop-throwing-drafts");
+  throwing.hidden = !campaignShop || section !== "Оружие";
+  if (!throwing.hidden && !get("shop-throwing-draft-list").children.length) {
+    get("shop-throwing-draft-list").replaceChildren(...throwingWeaponDrafts.map(item => {
+      const row = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      const stats = document.createElement("p");
+      stats.textContent = "Настольные параметры · урон " + item.damage + " · пробитие " + item.piercing +
+        " · дистанция " + item.range + " · вес " + item.weight + " кг";
+      row.append(title, stats);
+      return row;
+    }));
+  }
   const recipes = campaignShop ? recipeShopItems(profile.campaign) : [];
   const available = campaignShop ? stock.filter(stationGoodsAvailable) :
     (shopCategory <= 1 ? affordableWeapons(stock) : stock.filter(item => !item.stationOnly));
@@ -3983,6 +4172,7 @@ function snapshotHero() {
       ...(draft.nationality === "ufa_researcher" ? ["energyWeapons"] : [])])]
       .map(id => ({ id, bonus: purchases.skills[id]?.bonus ?? 0 })),
     pendingBonusSkills: freeSkillChoices(),
+    spiritUpgrades: { ...profile.spirit.upgrades },
     resources: availableResources(),
     inventory: { ...purchases.items }
   };
@@ -4001,9 +4191,32 @@ function addTemplate(hero, useReservedSlot) {
   return { templates, index };
 }
 
+function applySpiritToTemplate(hero) {
+  const extra = id => Math.max(0, spiritRank(id) - spiritRank(id, hero.spiritUpgrades ?? {}));
+  const stats = { ...hero.attributes };
+  let unspent = extra("attributes");
+  for (const [key] of [...attributes].sort((a, b) => stats[b[0]] - stats[a[0]])) {
+    const add = Math.min(unspent, Math.max(0, attributeMaximum - stats[key]));
+    stats[key] += add;
+    unspent -= add;
+  }
+  const growth = key => stats[key] - hero.attributes[key];
+  return { ...hero, attributes: stats,
+    health: hero.health + 20 * extra("health") + 30 * growth("strength"),
+    pendingBonusSkills: (hero.pendingBonusSkills ?? 0) + extra("skills") + growth("intelligence"),
+    resources: { ...hero.resources,
+      money: (hero.resources?.money ?? 0) + 200 * (extra("money") + growth("perception")),
+      treats: (hero.resources?.treats ?? 0) + extra("treats") + growth("perception") }
+  };
+}
+
 function startCampaign(hero, templates) {
   if (!rpgNationalityChoices.some(option => option.id === hero.nationality)) return;
-  if (profile.campaign && !window.confirm("Заменить текущее сохранение?")) return;
+  if (profile.campaign) {
+    get("restart-campaign").click();
+    return;
+  }
+  hero = applySpiritToTemplate(hero);
   const inventory = { ...hero.inventory };
   const gifts = {
     "missing-brother": { [stationItemId("qualityJacket", 1)]: 1 },
@@ -4019,13 +4232,7 @@ function startCampaign(hero, templates) {
     resources: { ...hero.resources,
       money: (hero.resources?.money ?? 0) + (hero.legend === "closed-station" ? 1000 : 0),
       filters: (hero.resources?.filters ?? 0) + (hero.legend === "wastelander" ? 4 : 0) } };
-  const { spirit } = profile;
-  const useBonus = spirit.revealed && spirit.points >= 1 && spirit.bonuses.includes("starting-money");
-  const nextSpirit = useBonus ? { ...spirit, points: spirit.points - 1, bonuses: [] } : spirit;
-  if (useBonus) {
-    hero = { ...hero, resources: { ...hero.resources, money: (hero.resources?.money ?? 0) + 100 } };
-  }
-  if (save({ ...profile, spirit: nextSpirit, templates, campaign: { hero, chapter: 1, stationLifeIntroPending: true,
+  if (save({ ...profile, templates, campaign: { hero, chapter: 1, spiritEarned: 0, stationLifeIntroPending: true,
     ...(hero.legend === "last-caravan" ? { caravanDebt: 10000 } : {}),
     stationStatus: { population: 258, hope: 50, threat: 20, market: {} },
     calendar: { elapsedDays: 0, freeDays: 0 }, knownRecipes: startingRecipeIds(hero), recipeStock: { cycle: 0, ids: [] } } })) {

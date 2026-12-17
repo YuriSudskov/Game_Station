@@ -5,6 +5,97 @@ const craftingSupplies = {
   engineering: { id: "engineeringSupplies", title: "Расходники инженерии" }
 };
 
+const throwingWeaponDrafts = [
+  {
+    "id": "tabletopThrow34",
+    "title": "Камень",
+    "damage": "д2",
+    "piercing": "0",
+    "weight": "1",
+    "range": "3",
+    "tabletopPrice": "0",
+    "notes": "Есть время собирать камни, а есть время - носить их с собой \"на всякий\"",
+    "sourceRow": 34
+  },
+  {
+    "id": "tabletopThrow35",
+    "title": "Сюрикен / самодельный нож",
+    "damage": "д4",
+    "piercing": "0",
+    "weight": "0,2",
+    "range": "2",
+    "tabletopPrice": "$10",
+    "notes": "можно не доставать, можно метать за мув (сила не прибавляется)",
+    "sourceRow": 35
+  },
+  {
+    "id": "tabletopThrow38",
+    "title": "Метательный нож",
+    "damage": "д6",
+    "piercing": "3",
+    "weight": "0,5",
+    "range": "3",
+    "tabletopPrice": "$100",
+    "notes": "метательное / можно использовать в ближнем бою - как нож (урон: д6)",
+    "sourceRow": 38
+  },
+  {
+    "id": "tabletopThrow44",
+    "title": "Дротик",
+    "damage": "3д6",
+    "piercing": "4",
+    "weight": "0,5",
+    "range": "3",
+    "tabletopPrice": "300",
+    "notes": "Ближний (Ат-1) и на каждый удар 50% - сломается",
+    "sourceRow": 44
+  },
+  {
+    "id": "tabletopThrow46",
+    "title": "Метательный топор Hurlbat",
+    "damage": "2д8+3",
+    "piercing": "5",
+    "weight": "1",
+    "range": "3",
+    "tabletopPrice": "400",
+    "notes": "Треб. метат 5. наносит крит на 18-20. треб силу +3 ( в ближнем ломается с 50%)",
+    "sourceRow": 46
+  },
+  {
+    "id": "tabletopThrow48",
+    "title": "Стальной бумеранг",
+    "damage": "2д12",
+    "piercing": "5",
+    "weight": "1",
+    "range": "4",
+    "tabletopPrice": "500",
+    "notes": "треб. метательное 6 (или Ат -4) (возвращается в след. ход на промахе)",
+    "sourceRow": 48
+  },
+  {
+    "id": "tabletopThrow51",
+    "title": "Профессиональный метательный нож",
+    "damage": "2д10",
+    "piercing": "7",
+    "weight": "0,3",
+    "range": "3",
+    "tabletopPrice": "800",
+    "notes": "треб. метательное 6, можно метать за мув",
+    "sourceRow": 51
+  },
+  {
+    "id": "tabletopThrow52",
+    "title": "Метательный топор «Томагавк»",
+    "damage": "2д12+2",
+    "piercing": "6",
+    "weight": "1",
+    "range": "3",
+    "tabletopPrice": "850",
+    "notes": "треб. метательное 7, в ближнем бою ломается на 1-5 (25%)",
+    "sourceRow": 52
+  }
+];
+
 const shopCatalog = {
   "melee": [
     {

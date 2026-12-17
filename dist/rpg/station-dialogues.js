@@ -94,7 +94,8 @@ function recruitStationAnya(state, hero, cost, companions = profile.campaign.com
   saveStationDialogue({ ...state, anyaJoined: true, anyaResult: result }, {
     inventory: sharedCampaignInventory(),
     hero: { ...hero, resources: { ...hero.resources, money: money - cost } },
-    companions: [...companions, applyAnyaProfile(anya)]
+    companions: [...companions, applyAnyaProfile(anya)],
+    spiritEarned: (campaign.spiritEarned ?? 0) + 1
   });
 }
 

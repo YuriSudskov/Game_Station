@@ -132,6 +132,10 @@ main:has(.creation:not([hidden])) h1 { font-size: clamp(1.7rem, 5vw, 3rem); }
 .shop-goods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 5.1rem; gap: .3rem; max-height: 15.9rem; overflow: auto; padding: 2px; }
 .shop-goods button { display: grid; justify-items: center; align-content: center; gap: .2rem; min-width: 0; padding: .25rem; text-align: center; font-size: .73rem; line-height: 1.15; overflow-wrap: anywhere; }
 .shop-goods button svg { width: 1.5rem; fill: none; stroke: #c1d299; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#shop-throwing-drafts { padding: .5rem; border: 1px solid var(--station-line); border-radius: .4rem; }
+#shop-throwing-drafts summary { cursor: pointer; color: var(--station-gold); }
+#shop-throwing-draft-list { padding-inline-start: 1.1rem; margin-block: .4rem; }
+#shop-throwing-draft-list p { margin: .15rem 0 .45rem; font-size: .82rem; }
 #shop-detail { background: #101413ed; border: 1px solid #596454; padding: .65rem; }
 #shop-detail h3 { margin: 0; }
 #shop-detail button { width: 100%; margin-top: .3rem; }
@@ -470,4 +474,20 @@ body.intro-mode header { display: none; }
   #intro-art { max-height: 44dvh; }
   .intro-controls button { flex: 1 1 auto; }
   #intro-progress { text-align: center; }
+}
+
+.spirit-art {
+  display: block;
+  width: 100%;
+  max-height: 48vh;
+  object-fit: contain;
+  border-radius: .75rem;
+  background: #101611;
+}
+
+.spirit-upgrades {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: .5rem;
+  margin-block: .75rem;
 }
