@@ -491,3 +491,9 @@ body.intro-mode header { display: none; }
   gap: .5rem;
   margin-block: .75rem;
 }
+
+.rpg-action-lights{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#1a3024;border-radius:8px;margin:6px 0}.rpg-action-lights strong{font-size:13px;margin-right:8px}.rpg-lamp{width:15px;height:15px;display:inline-block;border:1px solid #718069;border-radius:50%;background:#29392b}.rpg-lamp.main.lit{background:#75e593;box-shadow:0 0 6px #75e59388}.rpg-lamp.move.lit{background:#f1cf58;box-shadow:0 0 6px #f1cf5888}.hex-cost-main{border-color:#75e593!important;background:#254b35!important}.hex-cost-move{border-color:#e7ca63!important;background:#4b4428!important}.hex-cost-full{border-color:#c1df89!important;background:linear-gradient(110deg,#254b35 48%,#4b4428 52%)!important}.hex-grenade-danger image{filter:drop-shadow(1px 0 #f33) drop-shadow(-1px 0 #f33)}#technopark-actions details{border:1px solid #536345;padding:8px;border-radius:7px}#technopark-actions details>summary{cursor:pointer}#technopark-actions details[open]>summary{margin-bottom:8px}
+
+.hex-feedback{fill:white;font-size:10px;font-weight:800;paint-order:stroke;stroke:#17251d;stroke-width:1.2px;pointer-events:none;animation:hex-feedback-rise 1.5s ease-out forwards}.hex-grenade-arc{fill:none;stroke:#fff0c9;stroke-width:1;stroke-dasharray:3 2;pointer-events:none}.hex-scene-blast{fill:white;pointer-events:none;animation:hex-scene-flash .42s ease-out forwards}@keyframes hex-scene-flash{from{opacity:.95}to{opacity:0}}@keyframes hex-feedback-rise{0%{opacity:1;translate:0 0}75%{opacity:1}100%{opacity:0;translate:0 -12px}}
+
+#technopark-grid .hex-smoke { fill: #b6b5aa75; stroke: #ded8c4; }

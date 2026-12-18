@@ -146,7 +146,7 @@ function blast(c,actor,item,random,repeat=false,darkTarget=null,grenadeTargets=n
 
  if(!repeat&&item!=='darkGrasp')recordGrenade(actor,item);
  if(c.manual)c.manualEffect={kind:repeat?'fire':'grenade',item};
- const dark=item==='darkGrasp',spec=dark?{min:20,max:80,dodgeDc:14}:grenadeSpec(actor,item,ITEMS[item]),selfChance=actor.grenadeSelfChance??actor.nationality?.grenadeSelfChance??5,underfoot=!dark&&!repeat&&(selfChance%1?random.int(1,10000)<=selfChance*100:random.int(1,100)<=selfChance),strong=!dark&&!repeat&&random.int(1,100)<=10+(actor.grenadeStrongBonus??0);
+ const dark=item==='darkGrasp',spec=dark?{min:20,max:80,dodgeDc:14}:grenadeSpec(actor,item,ITEMS[item]),selfChance=actor.grenadeSelfChance??actor.nationality?.grenadeSelfChance??5,underfoot=!dark&&!repeat&&(selfChance%1?random.int(1,10000)<=selfChance*100:random.int(1,100)<=selfChance),strong=!dark&&!repeat&&random.int(1,100)<=5+(actor.grenadeStrongBonus??0);
  const base=(random.int(spec.min,spec.max)+(spec.intelligenceMultiplier??0)*(actor.intelligence??0)+(dark?0:actor.nationality?.grenadeDamage??0))*(dark?actor.perception:1)*(strong?1.5:1);
  const opponents=actor.kind==='bandit'?c.heroes:c.enemies;
  const living=opponents.filter(target=>target.hp>0&&(!grenadeTargets||grenadeTargets.includes(target.id)));

@@ -4,3 +4,21 @@ body{background:#101a15;color:#e3e7d4;font:16px system-ui;margin:0}main{max-widt
 .hex-obstacle{pointer-events:none;filter:drop-shadow(0 1px 0 #ccc7ad55)}
 
 #controls label{display:flex;align-items:center;gap:6px;font-size:13px}#controls select{background:#20372a;color:#eceddf;border:1px solid #637956;border-radius:6px;padding:8px;max-width:260px}
+
+#action-lights{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#192a20;border:1px solid #43583d;border-radius:8px;margin-top:8px;flex-wrap:wrap}.action-owner{font-size:13px;font-weight:700}.action-lamp-rack{display:grid;grid-template-columns:repeat(7,18px);gap:8px}.action-lamp{width:16px;height:16px;border-radius:50%;background:#29352b;border:1px solid #536050;box-shadow:inset 0 2px 3px #0008}.action-lamp.main.lit{background:#75e593;border-color:#b5ffc7;box-shadow:0 0 7px #65e88b88}.action-lamp.movement.lit{background:#f1cf58;border-color:#fff1a7;box-shadow:0 0 7px #eac54d88}#action-lights small{font-size:11px;color:#b9c9b2}
+
+#test-settings{display:flex;flex-wrap:wrap;gap:12px;padding:8px 0}#test-settings label{font-size:12px;display:flex;gap:6px;align-items:center}#test-settings select{background:#20372a;color:#eceddf;border:1px solid #637956;border-radius:6px;padding:7px}#controls button.cost-main{border-color:#77d99a;background:#254b35}#controls button.cost-movement{border-color:#e7ca63;background:#4b4428}#controls button.cost-full{border-color:#b9da7a;background:linear-gradient(110deg,#254b35 0 48%,#4b4428 52% 100%)}.unit.grenade-danger image{filter:drop-shadow(2px 0 0 #ff3737) drop-shadow(-2px 0 0 #ff3737) drop-shadow(0 2px 0 #ff3737) drop-shadow(0 -2px 0 #ff3737)}.unit.grenade-danger text{fill:#ff7777}
+
+.grenade-flash{pointer-events:none;animation:grenade-flash .42s ease-out forwards}.grenade-damage{fill:white;font-size:25px;font-weight:800;paint-order:stroke;stroke:#293225;stroke-width:3px;animation:grenade-damage 1.5s ease-out forwards;pointer-events:none}@keyframes grenade-flash{from{opacity:.95}to{opacity:0}}@keyframes grenade-damage{0%{opacity:1;transform:translateY(0)}75%{opacity:1}100%{opacity:0;transform:translateY(-32px)}}
+
+.combat-float{font-size:21px;font-weight:800;fill:#fff;paint-order:stroke;stroke:#17251d;stroke-width:3px;pointer-events:none;animation:grenade-damage 1.5s ease-out forwards}.combat-float.major{fill:#ff4545;font-size:28px}.combat-float.recovery{fill:#77ff9e}
+
+.combat-float.piercing{fill:#ffdc45;font-weight:900}.combat-float.poison{fill:#85e95e}
+
+.attacking-monster image{filter:drop-shadow(1px 0 0 #ff8273) drop-shadow(-1px 0 0 #ff8273) drop-shadow(0 1px 0 #ff8273)}
+
+.combat-float.aimed-hit-label{font-size:18px;fill:#fff0b5;stroke-width:4px}
+
+#controls{display:flex;flex-direction:column;gap:8px}#controls .hex-control-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#controls button{margin:0;padding:10px 12px}#controls details{border:1px solid #43583d;border-radius:7px;padding:8px 10px}#controls summary{cursor:pointer;font-size:14px;color:#d9e7c7}#controls details[open] summary{margin-bottom:8px}#controls .hex-control-row:first-child label{flex:1;min-width:145px}#controls label select{min-width:0;max-width:100%;flex:1}#controls .hex-control-row:last-child>button[data-end]{width:100%}
+
+.combat-float.area-full{fill:#ffdc45;font-weight:900}

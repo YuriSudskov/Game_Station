@@ -40,6 +40,7 @@ function generateReward(level,r,c){
 }
 
 const draw = (rng, level = 1) => { const reward=generateReward(level,rng,{itemValue:row=>Math.round(ITEMS[row.item].value*[1,2,3.5,6,8,11][row.quality??0])}); return {...reward,items:reward.items.map(row=>({...row,title:ITEMS[row.item].name}))}; };
+ITEMS.technoparkBonesHide = { name: "Кожа и кости", type: "resource", value: 10 };
 draw.item = id => ITEMS[id];
 return draw;
 })();

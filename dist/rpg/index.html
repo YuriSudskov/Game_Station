@@ -11,6 +11,9 @@
 <script src="shop-catalog.js" defer></script>
 <script src="hero-legends.js" defer></script>
 <script src="station-icons.js" defer></script>
+<script src="hex-battle-rules.js" defer></script>
+<script src="hex-turns.js" defer></script>
+<script src="hex-runtime.js" defer></script>
 <script src="technopark-hex.js" defer></script>
 <script src="technopark-rewards.js" defer></script>
 <script src="advanced-perks.js" defer></script>
@@ -315,7 +318,7 @@
 <p id="spirit-progress"></p>
 <img class="spirit-art" src="spirit-tunnel.webp" alt="Над погибшим сталкером в тёмном тоннеле парит его дух">
 <p id="spirit-last-earned"></p>
-<p>Купленные бонусы действуют во всех новых кампаниях.</p>
+<p>Купленные бонусы действуют во всех новых кампаниях. Неиспользованные очки сгорают при запуске новой кампании.</p>
 <div id="spirit-upgrades" class="spirit-upgrades"></div>
 <button id="spirit-new-game" class="primary">Начать новую кампанию</button>
 <button data-back>Назад</button>
@@ -372,7 +375,7 @@
 <button type="button" id="station-salvage-apply">Разобрать</button>
 <p id="station-salvage-result" role="status"></p>
 </details>
-<button id="station-spend-day-for-upgrades" type="button">Потратить свободный день · +10 попыток улучшения</button>
+<button id="station-spend-day-for-upgrades" type="button">Потратить свободный день · +10 свободных часов</button>
 <button id="campaign-bonus-skills" hidden>Выбрать бонусные навыки</button>
 </div>
 <div id="station-hero-panel" hidden>
@@ -412,6 +415,8 @@
 <p id="station-crate-result" role="status" hidden></p>
 <div id="station-inventory-filters" role="group" aria-label="Фильтры инвентаря"></div>
 <ul id="station-hero-inventory" aria-label="Общий инвентарь команды"></ul>
+<button id="station-open-mercenaries" type="button" aria-expanded="false">Посмотреть всех доступных наёмников</button>
+<div id="station-mercenaries" class="purchase-list" hidden></div>
 </section>
 </div>
 <div id="station-walk-panel" hidden>
@@ -421,12 +426,14 @@
 <div id="station-npc-actions" class="purchase-list"></div>
 </article>
 <h3>Локации станции</h3>
+<div id="station-walk-travel" class="purchase-list"></div>
 <div id="station-walk-npcs" class="purchase-list">
 <button type="button" data-npc="molchun">Кафе · Молчун</button>
 <button type="button" data-npc="dima">Пост охраны · Дима Лось</button>
 <button type="button" data-npc="oleg">Цех · Олег</button>
 <button type="button" data-npc="keeper">Смотритель станции</button>
 <button type="button" data-npc="anya">Кафе · Аня, помощница медика</button>
+<button type="button" data-npc="igor" hidden>Кафе · Игорь «Драчун»</button>
 <button type="button" data-npc="bobrov" hidden>Товарищ Бобров</button>
 </div>
 </div>
@@ -457,7 +464,7 @@
 <ol id="technopark-checks" aria-label="Результаты проверок" hidden></ol>
 <div id="technopark-hex" hidden>
 <ol id="technopark-initiative" aria-label="Очередь ходов"></ol>
-<div class="technopark-arena-frame"><div id="technopark-battle-banner" role="status" hidden></div><div class="technopark-arena-scroll"><svg id="technopark-grid" viewBox="0 -105 400 300" aria-label="Гексагонное поле боя"></svg></div></div>
+<div class="technopark-arena-frame"><div id="technopark-battle-banner" role="status" hidden></div><div class="technopark-arena-scroll"><svg id="technopark-grid" viewBox="0 0 322 118" aria-label="Гексагонное поле боя"></svg></div></div>
 <p id="technopark-combat-log"></p>
 <button id="technopark-end-turn">Завершить ход</button>
 </div>
