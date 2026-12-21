@@ -23,13 +23,14 @@ function hasAffordableMovementPerk(mission) {
   (free||painAttributeAvailable(hero,"strength")||painAttributeAvailable(hero,"perception")) &&
   RpgHexTurns.grantAction(structuredClone(technoparkTurnState(mission)),kind));
 }
-function scheduleTechnoparkAutoEnd(mission){clearTimeout(technoparkAutoEndTimer);if(mission.stage!=='battle'||technoparkAnimating||mission.painPending||!mission.acted||mission.steps>0||technoparkCanActivateExtra(mission)||hasAffordableMovementPerk(mission))return;technoparkAutoEndTimer=setTimeout(()=>{if(profile.campaign.technopark===mission&&!technoparkAnimating)endTechnoparkTurn();},180);}
+function scheduleTechnoparkAutoEnd(mission){clearTimeout(technoparkAutoEndTimer);if(mission.stage!=='battle'||technoparkAnimating||mission.painPending||!mission.acted||mission.steps>0||(mission.units?.[technoparkPlayerIndex(mission)]?.hp>0&&(technoparkCanActivateExtra(mission)||hasAffordableMovementPerk(mission))))return;technoparkAutoEndTimer=setTimeout(()=>{if(profile.campaign.technopark===mission&&!technoparkAnimating)endTechnoparkTurn();},180);}
 function beginTechnoparkPlayerTurn(mission,index){
+ mission=technoparkFireOwnerTurn(mission,index);if(mission.stage!=='battle')return mission;
  const unit=mission.units[index];if(!unit)return mission;
  const member=index===0?profile.campaign.hero:(profile.campaign.companions??[]).find(hero=>hero.id===unit.memberId),moveBudget=heroHexMovement(member??profile.campaign.hero);
- const bonuses=member?.hexActionBonuses??{};
- const units=mission.units.map((entry,slot)=>slot===index?{...entry,defensiveStance:undefined,sniperAim:entry.sniperAim?{...entry.sniperAim,ready:true}:undefined,precisionBonus:undefined,assaultDashUsed:false,perkActions:{},painTolerated:false}:entry);
- return {...mission,units,weaponSlot:undefined,aimTarget:"body",fireMode:"single",...unit.hexSettings,playerUnit:index,activeUnit:index,moveBudget,resources:RpgHexTurns.create(moveBudget,1+(bonuses.main??0),1+(bonuses.movement??0)),turnReset:true,acted:false,steps:moveBudget,movementChoice:null,aimBonus:0,attack:null,grenadeTarget:null,originExtraUsed:Boolean(unit.originExtraUsed),intoxication:unit.intoxication??0,feintTarget:null};
+ const bonuses=member?.hexActionBonuses??{};if(unit.hp<=0)return {...mission,playerUnit:index,activeUnit:index,turnReset:true,resources:RpgHexTurns.create(moveBudget,0,0),steps:0,acted:true,painPending:false};
+ const units=mission.units.map((entry,slot)=>slot===index?{...entry,defensiveStance:undefined,sniperAim:entry.sniperAim?{...entry.sniperAim,ready:true}:undefined,precisionBonus:undefined,assaultDashUsed:false,perkActions:{},painTolerated:false,firePain:undefined}:entry);
+ return {...mission,units,weaponSlot:undefined,aimTarget:"body",fireMode:"single",...unit.hexSettings,playerUnit:index,activeUnit:index,moveBudget,resources:RpgHexTurns.create(moveBudget,1+(bonuses.main??0),1+(bonuses.movement??0)),turnReset:true,acted:false,steps:moveBudget,movementChoice:null,aimBonus:0,attack:null,grenadeTarget:null,flameTarget:null,painPending:Boolean(unit.firePain),painNote:unit.firePain,originExtraUsed:Boolean(unit.originExtraUsed),intoxication:unit.intoxication??0,feintTarget:null};
 }
 function technoparkBlocked(mission){return new Set((mission?.obstacles??[]).map(cell=>key(cell.q,cell.r)));}
 function technoparkFeedback(arena,unit,index,{damage=0,hit=true,kind='',critical=false,piercing=false,aimPart='',dodged=false,bigExplosion=false}={}){
@@ -40,3 +41,7 @@ function technoparkFeedback(arena,unit,index,{damage=0,hit=true,kind='',critical
 }
 
 function technoparkEffects(arena){let fx=arena.querySelector('#rpg-hex-effects');if(!fx){fx=document.createElementNS(arena.namespaceURI,'g');fx.id='rpg-hex-effects';fx.setAttribute('pointer-events','none');arena.append(fx);}return fx;}
+
+function observeTechnoparkDeaths(mission){const arena=get('technopark-grid');HexDeathAnimator.observe(arena,mission.units.map((unit,id)=>{const [x,y]=technoparkCellCenter(unit.q,unit.r);return {id,hp:unit.hp,enemy:!unit.hero&&!unit.ally&&!unit.controlled,x,y,node:arena.querySelector('[data-hex-sprite="'+id+'"] image')};}));return HexDeathAnimator.pending(arena);}
+
+function technoparkGrenadeDot(arena,path,duration){const dot=document.createElementNS(arena.namespaceURI,'circle'),motion=document.createElementNS(arena.namespaceURI,'animateMotion');dot.setAttribute('r','2.8');dot.setAttribute('fill','#ffd36b');dot.setAttribute('stroke','#263026');dot.setAttribute('stroke-width','.7');dot.setAttribute('pointer-events','none');motion.setAttribute('path',path);motion.setAttribute('dur',duration+'ms');motion.setAttribute('begin','indefinite');motion.setAttribute('fill','freeze');dot.append(motion);arena.append(dot);motion.beginElement?.();return ()=>dot.remove();}

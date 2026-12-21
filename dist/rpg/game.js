@@ -29,11 +29,21 @@ let profile = initialProfile;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved) {
+    const spirit = { ...initialProfile.spirit, ...saved.spirit };
+    if (!saved.campaign && !spirit.singleCampaignUpgrades && Object.keys(spirit.upgrades).length) {
+      spirit.upgrades = {};
+      spirit.points = spirit.lastEarned ?? spirit.points;
+    }
     profile = {
-      spirit: { ...initialProfile.spirit, ...saved.spirit },
+      spirit,
       settings: { ...initialProfile.settings, ...saved.settings },
       campaign: saved.campaign?.hero?.name ? migrateStationRecruitProfiles(migrateQuickSlots(migrateAnyaProfile(migrateRpkAmmo(saved.campaign)))) : null,
-      templates: Array.isArray(saved.templates) ? saved.templates : initialProfile.templates
+      pendingCampaignStart: saved.pendingCampaignStart ?? null,
+      templates: Array.isArray(saved.templates) ? saved.templates.map(template => {
+        if (!template) return null;
+        const { legend, ...character } = template;
+        return character;
+      }) : initialProfile.templates
     };
   }
 } catch {
@@ -65,7 +75,7 @@ function migrateQuickSlots(campaign) {
     const capacity = shopCatalog.gear.find(item => item.id === equipment?.rig)?.quickSlots ?? baseQuickSlots;
     if (!(equipment?.slots?.length > capacity)) return hero;
     if (inventory) {
-      for (const id of equipment.slots.slice(capacity).filter(Boolean)) {
+      for (const id of equipment.slots.slice(capacity).filter(id => id && !isQuickThrowingKnife(id))) {
         inventory[id] = (inventory[id] ?? 0) + 1;
       }
     }
@@ -175,7 +185,8 @@ function refreshGameToolbar() {
 }
 
 function show(screen, focusId) {
-  const inGame = screen === "campaign" || screen === "station-life-intro" || screen === "station-life" ||
+  const inGame = screen === "campaign" || screen === "legend-intro" || screen === "station-map-intro" ||
+    screen === "station-life-intro" || screen === "station-life" ||
     screen === "game-system-menu" || screen === "technopark" ||
     (screen === "bonus-skills" && bonusSkillsFromCampaign) || (screen === "settings" && gameSettingsReturn);
   activeScreen = screen;
@@ -183,10 +194,10 @@ function show(screen, focusId) {
   document.body.classList.toggle("game-mode", Boolean(inGame));
   get("game-toolbar").hidden = !inGame;
   if (inGame) refreshGameToolbar();
-  for (const id of ["loading", "menu", "intro", "creator", "origin", "identity", "legend", "profession", "skills", "perks", "review", "bonus-skills", "upgrades", "shop", "settings", "campaign", "station-life-intro", "station-life", "game-system-menu", "campaign-defeat", "spirit", "technopark"]) {
+  for (const id of ["resource-quest", "loading", "menu", "intro", "creator", "origin", "identity", "legend", "legend-intro", "station-map-intro", "profession", "skills", "perks", "review", "bonus-skills", "upgrades", "shop", "settings", "campaign", "station-life-intro", "station-life", "game-system-menu", "campaign-defeat", "spirit", "technopark"]) {
     get(id).hidden = id !== screen;
   }
-  get("continue").disabled = !profile.campaign;
+  get("continue").disabled = !profile.campaign && !profile.pendingCampaignStart;
   get("open-spirit").hidden = !profile.spirit.revealed;
   if (focusId) {
     window.scrollTo(0, 0);
@@ -200,12 +211,24 @@ function needsStationRoutine(campaign) {
 }
 
 function openCampaign() {
+  if (!profile.campaign) {
+    if (profile.pendingCampaignStart) openLegendSelection();
+    return;
+  }
   const deadline = legendDeadlineLoss(profile.campaign);
   if (deadline || profile.campaign.lossReason || profile.campaign.technopark?.stage === "defeat") {
     openCampaignDefeat(deadline || profile.campaign.lossReason || "В вылазке никто не выжил.");
     return;
   }
-  if (profile.campaign.stationLifeIntroPending) {
+  if (profile.campaign.openingStage === "legend") {
+    renderLegendIntro(profile.campaign.hero.legend);
+    return;
+  }
+  if (profile.campaign.openingStage === "map") {
+    show("station-map-intro", "station-map-intro-title");
+    return;
+  }
+  if (profile.campaign.openingStage === "station" || profile.campaign.stationLifeIntroPending) {
     show("station-life-intro", "station-life-intro-title");
     return;
   }
@@ -214,6 +237,10 @@ function openCampaign() {
     profile.campaign.recipeStock.cycle !== Math.floor(campaignCalendar(profile.campaign).elapsedDays / 14)) {
     const campaign = profile.campaign;
     save({ ...profile, campaign: { ...campaign, ...campaignRecipeState(campaign) } });
+  }
+  if (resourceQuestActive() && profile.campaign.resourceQuest.stage !== "ready") {
+    openResourceQuest();
+    return;
   }
   if (profile.campaign.technopark && !["complete", "defeat"].includes(profile.campaign.technopark.stage)) {
     openTechnopark();
@@ -226,7 +253,7 @@ function openCampaign() {
   get("station-home-panel").hidden = !life;
   get("station-navigation").hidden = !life;
   if (!life) {
-    renderStationLife();
+    openStationLifeForm(campaign);
     show("station-life", "station-life-title");
     return;
   }
@@ -301,7 +328,7 @@ function hasAnyPerk(hero, ...ids) {
 
 function syncPerkHealth(hero) {
   const bonus = 40 * Number(hasAnyPerk(hero, "hunter-3", "engineer-11")) +
-    100 * Number(hasAnyPerk(hero, "assault-33", "heavy-tank-24")) +
+    100 * Number(hasAnyPerk(hero, "assault-33", "heavy-tank-24")) + 100 * Number(hasAnyPerk(hero, "bandit-11-health")) +
     20 * Number(hasAnyPerk(hero, "engineer-24", "heavy-tank-10"));
   const gain = bonus - (hero.perkHealthBonus ?? 0);
   if (!gain) return hero;
@@ -436,24 +463,29 @@ const stationMarketGroups = {
   armorProtection: "Броня и защита",
   filters: "Фильтры"
 };
-const stationMarketLevels = ["Изобилие ×0,7", "Изобилие ×0,8", "Изобилие ×0,9", "Обычные цены",
-  "Дефицит ×1,5", "Дефицит ×2", "Дефицит ×2,5"];
-const stationMarketMultipliers = [0.7, 0.8, 0.9, 1, 1.5, 2, 2.5];
+const legacyStationMarketPercent = [70, 80, 90, 100, 150, 200, 250];
+
+function stationMarketPercent(status, group) {
+  return status?.marketPercent?.[group] ?? legacyStationMarketPercent[3 + (status?.market?.[group] ?? 0)] ?? 100;
+}
+
+function stationMarketLabel(percent) {
+  if (percent === 100) return "Обычные цены";
+  return (percent < 100 ? "Изобилие" : "Дефицит") + " ×" + (percent / 100).toLocaleString("ru-RU");
+}
 
 function advanceStationMarket(status, roll = rollBetween) {
-  const market = Object.fromEntries(Object.keys(stationMarketGroups).map(group => {
+  const marketPercent = Object.fromEntries(Object.keys(stationMarketGroups).map(group => {
     const result = roll(1, 100);
-    const change = result <= 5 ? -2 : result <= 35 ? -1 : result <= 65 ? 0 : result <= 95 ? 1 : 2;
-    return [group, Math.max(-3, Math.min(3, (status?.market?.[group] ?? 0) + change))];
+    const change = result <= 5 ? -10 : result <= 35 ? -5 : result <= 65 ? 0 : result <= 95 ? 5 : 10;
+    return [group, Math.max(70, Math.min(250, stationMarketPercent(status, group) + change))];
   }));
-  return { ...status, previousMarket: status?.market ?? {}, market };
+  return { ...status, marketPercent };
 }
 
 function stationMarketPrice(item) {
   const group = stationMarketProductGroups.get(item.baseId ?? item.id);
-  const market = profile.campaign.stationStatus?.market;
-  const multiplier = stationMarketMultipliers[3 + (market?.[group] ?? 0)] ?? 1;
-  return Math.round(item.price * multiplier);
+  return Math.round(item.price * stationMarketPercent(profile.campaign.stationStatus, group) / 100);
 }
 
 function renderStationStatus(campaign) {
@@ -466,7 +498,7 @@ function renderStationStatus(campaign) {
     get("station-" + id + "-value").textContent = value + "%";
   }
   renderList("station-market-status", Object.entries(stationMarketGroups).map(([id, title]) =>
-    [title, stationMarketLevels[3 + (status?.market?.[id] ?? 0)] ?? stationMarketLevels[3]]));
+    [title, stationMarketLabel(stationMarketPercent(status, id))]));
 }
 
 function stationEngineerSkill(hero) {
@@ -524,9 +556,26 @@ function resolveStationTheft(hero, lodging, inventory, roll = rollBetween) {
   return "За время ночлега украли: " + (stationItem(id)?.title ?? id) + " ×1.";
 }
 
-function renderStationLife() {
+function stationLifePreferences(life) {
+  if (!life) return null;
+  const { job, food, lodging } = life;
+  return { job, food, lodging };
+}
+
+function openStationLifeForm(campaign) {
+  const form = get("station-life-form");
+  form.reset();
+  const previous = campaign.stationLifePreferences ?? stationLifePreferences(campaign.stationLife);
+  for (const [field, value] of [["station-food", previous?.food], ["station-lodging", previous?.lodging]]) {
+    const option = Array.from(form.elements.namedItem(field)).find(input => input.value === value);
+    if (option) option.checked = true;
+  }
+  renderStationLife(previous?.job);
+}
+
+function renderStationLife(preferredJob) {
   const field = get("station-job");
-  const previouslySelected = field.value;
+  const previouslySelected = preferredJob ?? field.value;
   const jobs = stationJobs();
   field.replaceChildren(...jobs.map(job => new Option(job.title, job.id)));
   if (jobs.some(job => job.id === previouslySelected)) field.value = previouslySelected;
@@ -560,7 +609,7 @@ function renderStationLife() {
   get("confirm-station-life").disabled = quote.balance < 0;
 }
 
-get("station-life-form").onchange = renderStationLife;
+get("station-life-form").onchange = () => renderStationLife();
 get("station-life-form").onsubmit = event => {
   event.preventDefault();
   const { campaign } = profile;
@@ -591,7 +640,9 @@ get("station-life-form").onsubmit = event => {
     ? { ...campaign.technopark, restCycleDone: true } : campaign.technopark;
   const completedAchievements = [...campaignAchievements(campaign), "first-two-weeks"];
   if (save({ ...profile, campaign: {
-    ...campaign, hero, inventory, stationLife: life, calendar, technopark, pendingFamilyAid: 0, craftRetry: null,
+    ...campaign, hero, inventory, stationLife: life, stationLifePreferences: stationLifePreferences(life),
+    calendar, technopark, pendingFamilyAid: 0, craftRetry: null,
+    stationSkillExperience: {},
     companions: campaign.companions?.map(expireFoodSupplements), reserveCompanions: campaign.reserveCompanions?.map(expireFoodSupplements),
     stationStatus: advanceStationMarket(campaign.stationStatus),
     goodsStock: rollStationGoods((campaign.goodsStock?.period ?? Math.floor(campaignCalendar(campaign).elapsedDays / 14)) + 1),
@@ -602,11 +653,14 @@ get("station-life-form").onsubmit = event => {
   }
 };
 get("open-station-life").onclick = openCampaign;
-get("station-life-intro-next").onclick = () => {
+function advanceCampaignOpening(expected, next) {
   const { campaign } = profile;
-  if (campaign?.stationLifeIntroPending &&
-    save({ ...profile, campaign: { ...campaign, stationLifeIntroPending: false } })) openCampaign();
-};
+  if (campaign && (campaign.openingStage ?? (campaign.stationLifeIntroPending ? "station" : null)) === expected &&
+    save({ ...profile, campaign: { ...campaign, openingStage: next, stationLifeIntroPending: false } })) openCampaign();
+}
+get("legend-intro-next").onclick = () => advanceCampaignOpening("legend", "station");
+get("station-life-intro-next").onclick = () => advanceCampaignOpening("station", "map");
+get("station-map-intro-next").onclick = () => advanceCampaignOpening("map", null);
 get("back-to-station").onclick = () => openStationScene("home");
 get("spend-station-free-day").onclick = () => {
   const { campaign } = profile;
@@ -617,6 +671,30 @@ get("spend-station-free-day").onclick = () => {
   const currentHealth = recoverHealth(campaign.hero, life.dailyRecovery ?? stationDailyRecovery(life.lodging, life.food, life.rest));
   const hero = { ...campaign.hero, currentHealth };
   const next = { ...campaign, hero, calendar };
+  if (save({ ...profile, campaign: { ...next, ...campaignRecipeState(next) } })) openStationScene("home");
+};
+
+function stationFreeDayJob(life) {
+  return stationJobs().find(job => job.id === life?.job && job.dailyPay > 0);
+}
+
+get("work-station-free-day").onclick = () => {
+  const { campaign } = profile;
+  const { freeDays } = campaignCalendar(campaign);
+  const life = campaign.stationLife;
+  const job = stationFreeDayJob(life);
+  if (needsStationRoutine(campaign) || freeDays < 1 || campaign.hero.dead || !job) return;
+  const { hero } = campaign;
+  const shift = job.id === "engineer" ? resolveStationWork(campaign, { job: job.id, workDays: 1 }, heroCurrentHealth(hero)) : null;
+  const pay = job.dailyPay + (shift?.extraPay ?? 0);
+  const next = {
+    ...campaign,
+    calendar: advanceCampaignCalendar(campaign, 1, freeDays - 1),
+    hero: { ...hero, experience: (hero.experience ?? 0) + (shift?.experience ?? 0),
+      resources: { ...hero.resources, money: (hero.resources?.money ?? 0) + pay } },
+    stationLife: { ...life, freeDayWorkReport: "Свободный день отработан. Оплата: +" +
+      formatMoney(pay) + "." + (shift?.report ? " " + shift.report : "") }
+  };
   if (save({ ...profile, campaign: { ...next, ...campaignRecipeState(next) } })) openStationScene("home");
 };
 
@@ -633,9 +711,13 @@ let campaignShop = false;
 
 function renderStationRoutine() {
   const { hero, stationLife: life } = profile.campaign;
-  get("station-work-result").textContent = [life.work?.report, life.theftReport,
+  get("station-work-result").textContent = [life.work?.report, life.freeDayWorkReport, life.theftReport,
     life.waterRadiation ? "Из-за некачественной воды герой получил +1 РАД." : ""].filter(Boolean).join(" ");
   get("spend-station-free-day").hidden = campaignCalendar(profile.campaign).freeDays < 1;
+  const freeDayJob = stationFreeDayJob(life);
+  const workFreeDay = get("work-station-free-day");
+  workFreeDay.hidden = campaignCalendar(profile.campaign).freeDays < 1 || !freeDayJob || hero.dead;
+  workFreeDay.textContent = freeDayJob ? "Провести день работая · " + formatMoney(freeDayJob.dailyPay) : "Провести день работая";
   get("station-recovery-status").textContent = "Здоровье: " + heroCurrentHealth(hero) + " / " + (hero.health ?? 120) +
     " НР · восстановлено за период: " + (life.recoveredHealth ?? 0) +
     " НР · Сила для лечения: " + treatmentStrength(hero) + " / " + (hero.attributes?.strength ?? 0);
@@ -684,7 +766,8 @@ function campaignSkillValue(hero, attribute, skill) {
   const aptitude = attribute ? Math.max(...[attribute].flat().map(key => effectiveHeroAttribute(hero, key))) : 0;
   const ageBonus = Number(Boolean(attribute && hero.ageGroup === "older") ||
     (skill.id === "melee" && hero.ageGroup === "young"));
-  return (hero.level ?? 1) + aptitude + ageBonus + (skill.bonus ?? 0) + (hero.originSkillModifiers?.[skill.id] ?? 0) +
+  const practice = Math.max(1, (hero.level ?? 1) - (skill.learnedAtLevel ?? 1) + 1);
+  return practice + aptitude + ageBonus + (skill.bonus ?? 0) + (hero.originSkillModifiers?.[skill.id] ?? 0) +
     legendSkillModifier(hero, skill.id);
 }
 
@@ -715,7 +798,7 @@ function medicineRecovery(id, practitioner) {
 }
 
 function technoparkSkillAction(title, skill) {
-  const hero=profile.campaign.technopark?.stage==='battle'?technoparkActor():profile.campaign.hero;
+  const hero = technoparkSkillActor(skill);
   return title + " · " + hero.name + " (" + skillCheckValue(hero, skill) + ")";
 }
 
@@ -734,10 +817,11 @@ function startingRecipeIds(hero, random = Math.random) {
   const known = new Set();
   for (const [skill, recipes] of Object.entries(campaignRecipes)) {
     const trained = hero.skills?.some(entry => entry.id === skill);
-    const count = trained ? Math.max(1, Math.floor(skillCheckValue(hero, skill) / 2)) : 1;
+    const count = trained ? 1 + Math.max(1, Math.floor(skillCheckValue(hero, skill) / 2)) : 1;
     for (let i = 0; i < count; i++) {
       const id = drawUnknownRecipe(recipes, known, 6, random);
-      if (id) known.add(id);
+      if (!id) break;
+      known.add(id);
     }
   }
   return [...known];
@@ -780,6 +864,7 @@ function recipeShopItems(campaign) {
 
 function tradePurchaseItem(id) {
   const item = tradeInventoryItem(id);
+  if (shopAmmoIds.has(id) && !shopCompatibleAmmo().has(id)) return null;
   if (!campaignShop) return item;
   if (item) return stationGoodsAvailable(item) ? { ...item, price: stationMarketPrice(item) } : null;
   return recipeShopItems(profile.campaign).find(recipe => recipe.id === id);
@@ -1021,8 +1106,7 @@ function startStationCraft(recipe, plan, targetId, useGoldenHands = false, repai
   const check = technoparkCheckResult(hero.name + (quota ? " · Золотые руки" : "") +
     (repair ? " · ремонтный набор, списан 1 заряд" : ""), skill, quote.dc, quota ? 15 : undefined);
   const pendingRecipe = { recipeId: recipe.id, title: plan.title ?? recipe.title, endsAt: Date.now() + stationCraftDuration, targetId: quote.consumeTarget ? null : targetId, skill, dc: quote.dc,
-    check, output: quote.output, index, actorId: hero.id,
-    experience: check.success ? technoparkSkillExperience : 0 };
+    check, output: quote.output, index, actorId: hero.id, experienceSkill: recipe.skill };
   if (!save({ ...profile, campaign: { ...campaign, pendingRecipe, recipeResult: null, craftRetry: null, inventory,
     ...(quota ? { goldenHands: { ...campaign.goldenHands, [quota.key]: { period: quota.period, used: quota.used + 1 } } } : {}),
     hero: { ...campaign.hero, resources: { ...campaign.hero.resources, money: money - cost } },
@@ -1040,7 +1124,7 @@ function retryStationCraft() {
   if (!inventory[failed.targetId]) return;
   if (--inventory[failed.targetId] === 0) delete inventory[failed.targetId];
   const check = technoparkCheckResult("Повтор · " + failed.title, failed.skill, failed.dc);
-  const pendingRecipe = { ...failed, check, endsAt: Date.now(), experience: check.success ? technoparkSkillExperience : 0 };
+  const pendingRecipe = { ...failed, check, endsAt: Date.now() };
   if (save({ ...profile, campaign: { ...campaign, inventory, pendingRecipe, craftRetry: null,
     stationLife: { ...campaign.stationLife, freeCraftRetryUsed: true } } })) tickStationCraft();
 }
@@ -1049,6 +1133,23 @@ function renderStationCraftProgress() {
   const { pendingRecipe } = profile.campaign;
   const bar = get("station-craft-bar");
   if (bar && pendingRecipe) bar.value = Math.max(0, stationCraftDuration - (pendingRecipe.endsAt - Date.now()));
+}
+
+function stationSkillExperienceAward(campaign, actorKey, skill, success) {
+  const earned = campaign.stationSkillExperience ?? {};
+  if (!success || !skill) return { experience: 0, earned, capped: false };
+  const skills = earned[actorKey] ?? {};
+  const successes = skills[skill] ?? 0;
+  if (successes >= 6) return { experience: 0, earned, capped: true };
+  return {
+    experience: 5, capped: false,
+    earned: { ...earned, [actorKey]: { ...skills, [skill]: successes + 1 } }
+  };
+}
+
+function stationSkillExperienceText(award) {
+  return award.experience ? " +" + award.experience + " опыта." :
+    award.capped ? " Лимит опыта по этому навыку за цикл достигнут." : "";
 }
 
 function tickStationCraft() {
@@ -1069,25 +1170,29 @@ function tickStationCraft() {
   const actorIndex = pending.index === 0 || !pending.actorId ? pending.index :
     roster.findIndex(hero => hero.id === pending.actorId);
   const actor = roster[actorIndex];
-  const experience = actor && actor.id === pending.actorId ? pending.experience : 0;
+  const experienceSkill = pending.experienceSkill ?? Object.entries(campaignRecipes)
+    .find(([, recipes]) => recipes.some(recipe => recipe.id === pending.recipeId))?.[0];
+  const award = stationSkillExperienceAward(campaign, actorIndex === 0 ? "main" : actor?.id,
+    experienceSkill, Boolean(actor && actor.id === pending.actorId && pending.check.success));
+  const { experience } = award;
   if (experience) roster[actorIndex] = { ...actor, experience: (actor.experience ?? 0) + experience };
   const received = Object.entries(output).map(([id, quantity]) => (stationItem(id)?.title ?? id) + " ×" + quantity);
   const recipeResult = pending.title + " · " + pending.check.text +
     (pending.check.success && received.length ? " Получено: " + received.join(", ") + "." : "") +
     (!pending.check.success && pending.targetId ? " Предмет возвращён в инвентарь." : "") +
-    (experience ? " +" + experience + " опыта." : "");
+    stationSkillExperienceText(award);
   if (!save({ ...profile, campaign: {
     ...campaign, pendingRecipe: null, recipeResult, recipeResultId: pending.recipeId, recipeResultTitle: pending.title,
     craftRetry: !pending.check.success && pending.targetId && pending.dc && campaign.hero.rpgOrigin &&
       campaign.hero.nationality === "novosibirsk_academic" && !campaign.stationLife?.freeCraftRetryUsed ? pending : null,
-    inventory, hero: roster[0], companions: roster.slice(1)
+    inventory, hero: roster[0], companions: roster.slice(1), stationSkillExperience: award.earned
   } })) return;
   if (activeScreen === "campaign") openStationScene(currentStationScene);
 }
 
 const salvageDifficulty = 14;
 const engineeringSalvageItems = new Set([
-  "homemadeRifle", "nailGun", "handCrossbow", "metalMediumArmor",
+  "homemadeRifle", "nailGun", "handCrossbow", "engineeringCrossbow", "metalMediumArmor",
   "workshopHeavyArmor", "tabletopHelmet44", "electronicParts"
 ]);
 
@@ -1098,7 +1203,7 @@ function stationSalvageOptions() {
     const baseId = item.craftBase ?? item.baseId ?? id;
     const trophy = drawTechnoparkReward.item(baseId);
     const skills = [];
-    if ([shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy]
+    if ([shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy, shopCatalog.throwing]
       .some(group => group.some(entry => entry.id === baseId)) || trophy?.type === "weapon") skills.push("gunsmithing");
     if (shopCatalog.armor.some(entry => entry.id === baseId) || trophy?.type === "body") skills.push("science");
     if (engineeringSalvageItems.has(baseId)) skills.push("engineering");
@@ -1161,15 +1266,17 @@ function dismantleStationItem() {
   const supply = craftingSupplies[selected.skill];
   if (quantity) inventory[supply.id] = (inventory[supply.id] ?? 0) + quantity;
   const roster = stationRoster();
-  const experience = check.success ? technoparkSkillExperience : 0;
+  const award = stationSkillExperienceAward(campaign, practitioner.index === 0 ? "main" : practitioner.hero.id,
+    selected.skill, check.success);
+  const { experience } = award;
   if (experience) roster[practitioner.index] = {
     ...practitioner.hero, experience: (practitioner.hero.experience ?? 0) + experience
   };
-  if (!save({ ...profile, campaign: { ...campaign, inventory, hero: roster[0], companions: roster.slice(1),
+  if (!save({ ...profile, campaign: { ...campaign, inventory, hero: roster[0], companions: roster.slice(1), stationSkillExperience: award.earned,
     stationLife: { ...campaign.stationLife, improvementHours: stationFreeHours(campaign) - 1 } } })) return;
   renderStationImprovements();
   get("station-salvage-result").textContent = check.text + " Получено " + quantity + " ед. · " + supply.title +
-    (experience ? ". +" + experience + " опыта." : ".");
+    "." + stationSkillExperienceText(award);
 }
 
 get("station-salvage-choice").addEventListener("change", renderStationSalvage);
@@ -1196,10 +1303,10 @@ const sharedPassivePerkIds = {
   armor7: ["engineer-26", "heavy-tank-12"],
   movement7: ["assault-13", "heavy-tank-19"],
   reaction1: ["saboteur-19", "assault-18"],
-  dodge1: ["hunter-47"],
-  dodge3: ["hunter-48"],
-  dodge5: ["hunter-49"],
-  dodge9: ["hunter-51"],
+  dodge1: ["hunter-47", "bandit-dodge-1"],
+  dodge3: ["hunter-48", "bandit-48"],
+  dodge5: ["hunter-49", "bandit-49"],
+  dodge9: ["hunter-51", "bandit-51"],
   pistol7: ["engineer-19", "saboteur-29"]
 };
 
@@ -1209,7 +1316,22 @@ function hasSharedPassive(hero, perk) {
 
 function sharedEvasionBonus(hero) {
   return 5 * ["reaction1", "dodge1", "dodge3", "dodge9"].filter(perk => hasSharedPassive(hero, perk)).length +
-    10 * Number(hasSharedPassive(hero, "dodge5"));
+    10 * Number(hasSharedPassive(hero, "dodge5")) + banditGangsterBonus(hero) +
+    10 * Number(hasAnyPerk(hero, "bandit-11-armor")) + 10 * Number(banditDesperation(hero));
+}
+
+function banditDesperation(hero, hp = heroCurrentHealth(hero)) {
+  return hasAnyPerk(hero, "bandit-9") && hp > 0 && hp * 2 <= (hero.health ?? 120);
+}
+
+function banditGuardDamage(unit, damage, hit) {
+  if (!hit || unit.banditGuard !== "ready") return { damage, protectedHit: false };
+  unit.banditGuard = "used";
+  return { damage: Math.floor(damage / 2), protectedHit: true };
+}
+
+function banditGangsterBonus(hero) {
+  return hasAnyPerk(hero, "bandit-3") ? 5 * effectiveHeroAttribute(hero, "perception") : 0;
 }
 
 function wearsHeavyArmor(armor) {
@@ -1226,7 +1348,8 @@ function heroSheetCombatStats(hero, includePassiveEvasion = true) {
   const layeredArmor = Boolean(armor && hasSharedPassive(hero, "armor5"));
   const armorStats = armor?.combatStats ?? {};
   const armorPenalty = Math.max(0, armorStats.accuracyPenalty ?? 0);
-  const softArmor = hasAnyPerk(hero, "assault-35", "heavy-tank-26") ? 20 : 0;
+  const banditArmor = hasAnyPerk(hero, "bandit-11-armor") ? 10 : 0;
+  const softArmor = (hasAnyPerk(hero, "assault-35", "heavy-tank-26") ? 20 : 0) + banditArmor;
   const practical = hasAnyPerk(hero, "engineer-11");
   const penaltyReduction = 5 * (Number(hasSharedPassive(hero, "armor1")) +
     Number(wearsHeavyArmor(armor) && hasSharedPassive(hero, "armor7")));
@@ -1237,7 +1360,7 @@ function heroSheetCombatStats(hero, includePassiveEvasion = true) {
     passiveEvasionBeforeCap: evasionBonus,
     physical: Math.max(0, sum("armor") + softArmor + (practical ? 5 : 0) + (layeredArmor ? 20 : 0) + (nationality.armor ?? 0) + (hero.legend === "ussr" ? 10 : 0)),
     headArmor: sum("headArmor") + softArmor,
-    thermal: Math.max(0, sum("thermalArmor") + (practical ? 20 : 0) + (layeredArmor ? 10 : 0) + (hasSharedPassive(hero, "armor1") ? 10 : 0) + (nationality.thermalArmor ?? 0) + (hero.legend === "ussr" ? 10 : 0)),
+    thermal: Math.max(0, sum("thermalArmor") + banditArmor + (practical ? 20 : 0) + (layeredArmor ? 10 : 0) + (hasSharedPassive(hero, "armor1") ? 10 : 0) + (nationality.thermalArmor ?? 0) + (hero.legend === "ussr" ? 10 : 0)),
     radiation: Math.max(0, (hero.radiationProtection ?? 0) + sum("radiationProtection") +
       (nationality.radiationProtection ?? 0) + (rest?.radiationProtection ?? 0)),
     evasion: Math.max(0, Math.min(100, 35 + Math.min(cap, evasionBonus) - (includePassiveEvasion && layeredArmor ? 5 : 0) + (rest?.evasionPoints ?? 0))),
@@ -1246,16 +1369,24 @@ function heroSheetCombatStats(hero, includePassiveEvasion = true) {
   };
 }
 
+function rpgWeaponSkill(item) {
+  const weaponClass = item.combatStats?.weaponClass;
+  if (weaponClass === "bow" || weaponClass === "crossbow") return "throwing";
+  if (item.combatStats?.combat === "melee" || !item.loading) return "melee";
+  return shopCatalog.heavy.some(weapon => weapon.id === (item.baseId ?? item.id)) ? "heavyWeapons" : "lightWeapons";
+}
+
 function heroSkillAccuracyLabel(hero, combat, id, value) {
   const { nationality } = combat;
   const base = combat.accuracy + (nationality.accuracy ?? 0) +
     (["lightWeapons", "heavyWeapons"].includes(id) ? nationality.rangedAccuracy ?? 0 : 0) +
-    (id === "melee" ? nationality.meleeAccuracy ?? 0 : 0);
+    (id === "melee" ? nationality.meleeAccuracy ?? 0 : 0) +
+    (["melee", "throwing"].includes(id) ? banditGangsterBonus(hero) : 0);
   const matching = ["weapon", "secondaryWeapon"].flatMap((slot, index) => {
     const item = stationItem(hero.equipment?.[slot]);
     const stats = item?.combatStats;
     if (!stats?.combat) return [];
-    const skill = stats.combat === "melee" ? "melee" : stats.weaponClass === "heavy" ? "heavyWeapons" : "lightWeapons";
+    const skill = rpgWeaponSkill(item);
     if (skill !== id) return [];
     const bonus = base + (stats.accuracyBonus ?? 0) - (stats.accuracyPenalty ?? 0) +
       (stats.weaponClass === "pistol" ? nationality.pistolAccuracy ?? 0 : 0) +
@@ -1297,10 +1428,18 @@ function renderStationHero(hero) {
     ? "Личный запас · старые бинты ×" + hero.personalSupplies.bandage : "";
   const perks = [...(startingPerks[hero.profession] ?? []), ...(advancedPerkRows[hero.profession] ?? []).map(
     ([row, , , title]) => ({ id: hero.profession + "-" + row, title })
-  )];
+  ), ...(hero.profession === "medic" ? medicSharedPerks : [])];
+  if (hero.borrowedPerk) {
+    const profession = Object.keys(startingPerks).find(id => hero.borrowedPerk.startsWith(id + "-"));
+    const borrowed = startingPerks[profession]?.find(perk => perk.id === hero.borrowedPerk)?.title ??
+      advancedPerkRows[profession]?.find(([row]) => profession + "-" + row === hero.borrowedPerk)?.[3];
+    if (borrowed) perks.push({ id: hero.borrowedPerk, title: borrowed + " (чужой)" });
+  }
   const perkTitles = heroPerks(hero).map(id => ({
     "assault-44-accuracy": "Штурмовик · точность очередей",
-    "assault-44-ricochet": "Штурмовик · рикошет"
+    "assault-44-ricochet": "Штурмовик · рикошет",
+    "bandit-11-health": "Блатной бычара · живучесть",
+    "bandit-11-armor": "Блатной бычара · защита"
   }[id] ?? perks.find(perk => perk.id === id)?.title)).filter(Boolean);
   get("station-hero-perks").textContent = perkTitles.length ? "Перки: " + perkTitles.join(", ") : "";
   const known = new Map((hero.skills ?? []).map(skill => [skill.id, skill]));
@@ -1320,7 +1459,20 @@ function ownedRigs(hero) {
 }
 
 function saveQuickEquipment(equipment) {
-  updateRosterHero(selectedRosterIndex, hero => ({ ...hero, quickEquipment: equipment }));
+  updateRosterHero(selectedRosterIndex, hero => {
+    const previous = hero.quickEquipment;
+    const grenadeRefills = Object.fromEntries(Object.entries(previous?.grenadeRefills ?? {}).filter(([index]) =>
+      Number(index) < equipment.slots.length && !equipment.slots[index] && !previous?.slots?.[index]));
+    return { ...hero, quickEquipment: { ...equipment, grenadeRefills } };
+  });
+}
+
+function isQuickThrowingKnife(id) {
+  return id === "tabletopThrow38" || id === "tabletopThrow51";
+}
+
+function isQuickGrenade(id) {
+  return id === "smokeGrenade" || shopCatalog.grenades.some(item => item.id === id);
 }
 
 function renderQuickEquipment(hero) {
@@ -1334,8 +1486,11 @@ function renderQuickEquipment(hero) {
   allowed.add("smokeGrenade");
   const stock = sharedCampaignInventory();
   get("hero-quick-slots").replaceChildren(...slots.map((current, index) => {
-    const available = [...new Set([...Object.keys(stock), current])].map(stationItem).filter(item => item && (allowed.has(item.baseId) || medicalKitCharges(item.id)));
-    return heroEquipmentCell("Быстрая ячейка " + (index + 1), current, available, id => {
+    const available = [...new Set([...Object.keys(stock), current])].map(stationItem).filter(item => item &&
+      (allowed.has(item.baseId) || medicalKitCharges(item.id) || isQuickThrowingKnife(item.id)) &&
+      (!isQuickThrowingKnife(item.id) || item.id === current || !slots.includes(item.id)));
+    const quantity = isQuickThrowingKnife(current) ? " · в запасе " + (stock[current] ?? 0) : "";
+    return heroEquipmentCell("Быстрая ячейка " + (index + 1) + quantity, current, available, id => {
       const updated = [...slots];
       updated[index] = id;
       saveQuickEquipment({ rig: rig?.id ?? null, slots: updated });
@@ -1379,7 +1534,7 @@ function stationRoster() {
 
 function assignedItems(hero) {
   return [...Object.values(hero.equipment ?? {}), hero.quickEquipment?.rig,
-    ...(hero.quickEquipment?.slots ?? []),
+    ...(hero.quickEquipment?.slots ?? []).filter(id => !isQuickThrowingKnife(id)),
     ...Object.values(hero.loadedWeapons ?? {}).flatMap(load => Array(load.rounds).fill(load.ammo))].filter(Boolean);
 }
 
@@ -1441,7 +1596,7 @@ function updateRosterHero(index, update) {
       money: (roster[0].resources?.money ?? 0) + engineeringSideIncome(next) } };
   }
   if (save({ ...profile, campaign: { ...campaign, inventory, hero: roster[0], companions: roster.slice(1),
-    spiritEarned: (campaign.spiritEarned ?? 0) + Math.max(0, (next.level ?? 1) - (previous.level ?? 1)) } })) {
+    ...recordSpiritEvent(campaign, "levels", Math.max(0, (next.level ?? 1) - (previous.level ?? 1))) } })) {
     updateBonusButton("campaign-bonus-skills", profile.campaign.hero.pendingBonusSkills ?? 0);
     refreshGameToolbar();
     renderStationRoster();
@@ -1473,10 +1628,16 @@ function placeStationCompanion(campaign, hero, index, companions = campaign.comp
   const reserveCompanions = (campaign.reserveCompanions ?? []).filter(member => member.id !== hero.id);
   if (companions.some(member => member.id === hero.id)) return null;
   if (companions.length < 2) return { companions: [...companions, hero], reserveCompanions };
-  const replaced = companions[index];
+  if (index == null || String(index).trim() === "") return null;
+  const replacementIndex = Number(index);
+  if (!Number.isInteger(replacementIndex) || replacementIndex < 0 || replacementIndex >= companions.length) return null;
+  const replaced = companions[replacementIndex];
   if (!replaced || replaced.dead) return null;
-  return { companions: companions.map((member, slot) => slot === index ? hero : member),
-    reserveCompanions: [...reserveCompanions, replaced] };
+  const active = companions.map((member, slot) => slot === replacementIndex ? hero : member);
+  const activeIds = new Set(active.map(member => member.id));
+  return { companions: active, reserveCompanions: [
+    ...reserveCompanions.filter(member => member.id !== replaced.id && !activeIds.has(member.id)), replaced
+  ] };
 }
 
 function stationCompanionDestination(container, campaign) {
@@ -1553,7 +1714,69 @@ function renderStationMercenaries() {
   if (!panel.children.length) panel.textContent = "Пока ты не познакомился ни с одним доступным наёмником.";
 }
 
+function formationRow(formation, id) {
+  return [1, 2, 3].includes(formation?.[id]) ? formation[id] : id === "main" ? 1 : id === "guest" ? 3 : 2;
+}
+
+function placeBattleFormation(units, formation, width, height) {
+  const friendly = unit => unit.hero || unit.controlled || unit.ally;
+  const taken = new Set(units.filter(unit => !friendly(unit) && unit.hp > 0).map(unit => key(unit.q, unit.r)));
+  const placed = [];
+  let frontCount = 0;
+  const roster = units.filter(unit => friendly(unit) && unit.hp > 0).map(unit => {
+    const id = unit.hero ? "main" : unit.guest ? "guest" : unit.memberId;
+    let row = formationRow(formation, id);
+    if (row === 1 && ++frontCount > 2) row = 2;
+    return { unit, column: 3 - row };
+  });
+  for (const { unit, column } of roster) {
+    const candidates = [];
+    for (let r = 0; r < height; r++) {
+      for (let col = 0; col < width; col++) {
+        const q = col - Math.floor(r / 2);
+        if (taken.has(key(q, r))) continue;
+        const gap = Math.min(...placed.map(ally => distance(ally, { q, r })));
+        candidates.push({ q, r, score: Number(gap < 2) * 1000 + Math.abs(col - column) * 100 +
+          Math.abs(r - (height - 1) / 2) - Math.min(3, gap) });
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    const cell = candidates[0];
+    if (!cell) continue;
+    Object.assign(unit, { q: cell.q, r: cell.r });
+    placed.push(unit);
+    taken.add(key(cell.q, cell.r));
+  }
+}
+
+function renderStationFormation(campaign) {
+  const members = [[campaign.hero, "main"], ...(campaign.companions ?? []).map(hero => [hero, hero.id]),
+    [campaign.guest, "guest"]].filter(([hero]) => hero && !hero.dead);
+  const status = get("station-formation-status");
+  get("station-formation-options").replaceChildren(...members.map(([hero, id]) => {
+    const label = document.createElement("label");
+    label.textContent = hero.name + " ";
+    const select = document.createElement("select");
+    for (const row of [1, 2, 3]) select.append(new Option(row + "-й ряд", String(row)));
+    select.value = String(formationRow(campaign.battleFormation, id));
+    select.onchange = () => {
+      const current = profile.campaign;
+      const next = { ...current.battleFormation, [id]: Number(select.value) };
+      if (members.filter(([, key]) => formationRow(next, key) === 1).length > 2) {
+        select.value = String(formationRow(current.battleFormation, id));
+        status.textContent = "В первом ряду помещаются два персонажа.";
+        return;
+      }
+      if (save({ ...profile, campaign: { ...current, battleFormation: next } })) status.textContent = "Расстановка сохранена.";
+      else select.value = String(formationRow(current.battleFormation, id));
+    };
+    label.append(select);
+    return label;
+  }));
+}
+
 function renderStationRoster() {
+  renderStationFormation(profile.campaign);
   const roster = stationRoster();
   const guest = profile.campaign.guest;
   const slots = [roster[0], roster[1], roster[2], guest];
@@ -1635,7 +1858,8 @@ function buryStationCompanion(hero) {
   const inventory = { ...sharedCampaignInventory() };
   for (const id of assignedItems(hero)) inventory[id] = (inventory[id] ?? 0) + 1;
   if (save({ ...profile, campaign: { ...campaign, inventory, companions: companions.filter(member => member !== hero),
-    spiritEarned: (campaign.spiritEarned ?? 0) + 1 } })) {
+    buriedCompanionIds: [...new Set([...(campaign.buriedCompanionIds ?? []), hero.id].filter(Boolean))],
+    ...recordSpiritEvent(campaign, "burials") } })) {
     selectedRosterIndex = 0;
     renderStationRoster();
   }
@@ -1791,10 +2015,22 @@ function rosterMeter(title, value, max, kind) {
 }
 
 function heroPerks(hero) {
-  return [...new Set([hero?.perk, ...(hero?.perks ?? [])].filter(Boolean))];
+  return [...new Set([hero?.perk, ...(hero?.perks ?? []), hero?.borrowedPerk].filter(Boolean))];
 }
 
 const rpgPerkDescriptions = new Map([
+  [["saboteur-2"], "Вплотную к противнику каждый пункт изученного навыка ближнего боя даёт +5 п.п. уклонения в пределах ограничения брони."],
+  [["saboteur-4"], "Каждый пункт навыка ближнего боя добавляет 10 урона при ударе оружием ближнего боя или без оружия."],
+  [["saboteur-5"], "Удары оружием ближнего боя или без оружия получают +5 п.п. к шансу крита. Критический удар наносит двойной урон."],
+  [["saboteur-7"], "Критический удар, добивший противника, даёт дополнительное основное действие в пределах лимита хода."],
+  [["hunter-7"], "Враги получают −10 п.п. к точности своих атак по герою. Герой получает +2 к спасброску от гранат."],
+  [["hunter-8"], "Каждое попадание из ружья, дробовика или винтовки наносит дополнительно 10–80 урона."],
+  [["hunter-17", "saboteur-11"], "По согласованным правилам герой начинает бой скрытым, а враги тратят действие на обнаружение. Этот эффект пока не подключён в RPG."],
+  [["hunter-21", "saboteur-15"], "+2 к проверкам Скрытности. Атаки из скрытности пока не подключены."],
+  [["hunter-22", "saboteur-16"], "Ещё +2 к проверкам Скрытности. Бонус к урону и скорости в боевой скрытности пока не подключён."],
+  [["hunter-26", "engineer-32"], "Снижает штраф дальности и освещения на 5 п.п. за зону, до минимума 5 п.п. за зону."],
+  [["hunter-28", "engineer-34"], "Каждый провал проверки Внимательности в вылазке даёт +1 к следующим проверкам Внимательности, максимум +5."],
+  [["hunter-29", "engineer-35"], "Ещё +2 к Внимательности. Автоматическое обнаружение скрытых противников пока не подключено."],
   [["engineer-17", "saboteur-27"], "По одному выстрелу из каждого заряженного пистолета за основное действие или движение. Штраф −20 п.п. складывается со штрафами прицеливания."],
   [["engineer-20", "saboteur-30"], "+5 п.п. точности в первых двух зонах. Можно перезарядить оба пистолета за движение; если есть револьвер, перезарядка занимает полный ход."],
   [["engineer-21", "saboteur-31"], "За полный ход и 1 Силу сделать до шести выстрелов из двух пистолетов с расходом патронов. Можно выбрать две цели или направить всю серию в одну."],
@@ -1824,7 +2060,13 @@ const rpgPerkDescriptions = new Map([
   [["engineer-26", "heavy-tank-12"], "В тяжёлой броне: +1 клетка движения и снижение штрафа точности на 5 п.п."],
   [["engineer-27", "heavy-tank-13"], "При состоянии «Больно» можно потратить 1 Силу вместо 1 Воли. Спасбросок по-прежнему использует Восприятие."],
   [["assault-10", "heavy-tank-16"], "+1 клетка перемещения в любой броне."],
+  [["assault-11", "heavy-tank-17"], "Раз за ход можно потратить 1 Силу или Волю на дополнительное перемещение."],
+  [["assault-12", "heavy-tank-18"], "Раз за ход можно потратить 1 Силу или Волю на дополнительное основное действие."],
   [["assault-13", "heavy-tank-19"], "Ещё +1 клетка к обычному движению."],
+  [["assault-14", "heavy-tank-20"], "Можно потратить 1 Силу или Волю на дополнительный полный ход, если в этот ход ещё не брали дополнительные действия этой ветки."],
+  [["assault-15", "heavy-tank-21"], "Один раз за бой можно получить дополнительный полный ход без траты параметров."],
+  [["assault-32", "heavy-tank-23"], "Раз за бой за 1 Силу восстановить (4 + Сила) × 10 НР без расхода основного действия или перемещения. Снимает необходимость тратить Волю из-за боли в этот ход."],
+  [["assault-36", "heavy-tank-27"], "До двух раз за бой за 1 Силу восстановить (8 + 2 × Сила) × 10 НР без расхода основного действия или перемещения. Снимает необходимость тратить Волю из-за боли в этот ход."],
   [["assault-18", "saboteur-19"], "+5 п.п. уклонения и +2 к инициативе."],
   [["hunter-47"], "+5 п.п. уклонения. За движение можно принять защитную стойку: ещё +15 п.п. до следующего хода поверх ограничения брони."],
   [["hunter-48"], "Ещё +5 п.п. уклонения. Защитную стойку можно принять за 1 Ловкость без расхода движения."],
@@ -1843,31 +2085,53 @@ const rpgPerkDescriptions = new Map([
   [["assault-41", "assault-43"], "Любая очередь выпускает ещё одну пулю с расходом одного патрона. Бонусы этих двух рангов складываются."],
   [["assault-42"], "Раз за ход потратить 1 Ловкость и переместиться до 4 гексов без расхода действий. +10 п.п. уклонения до конца следующего хода."],
   [["assault-45"], "Каждое попадание даёт +5 п.п. точности оставшимся пулям этой очереди. Промах сохраняет накопление. После очереди бонус сбрасывается."],
+  [["assault-44-accuracy"], "+10 п.п. точности при стрельбе очередью."],
+  [["assault-44-ricochet"], "Добавляет 10 п.п. к показателю рикошета на листе героя. Рикошет в расчёте боя пока не применяется."],
+  [["bandit-1"], "За перемещение провоцирует противника на 10 его ходов. Сложность спасброска — 9 + Восприятие Бандита. Провоцированный враг получает +10 п.п. к точности и −20 п.п. к уклонению."],
+  [["bandit-3"], "Каждый пункт Восприятия даёт +5 п.п. уклонения и точности атак ближнего боя и метательным оружием."],
+  [["bandit-5"], "Один раз за бой можно отметить цель. По ней ближнее и метательное оружие наносит дополнительно 10 урона за пункт Силы, а стрельба из огнестрельного оружия — +20 урона."],
+  [["bandit-7"], "За 1 Силу первое попадание до следующего хода наносит половину урона и не вызывает проверку боли. Даже попадание без урона расходует защиту. Если попаданий не было, Сила возвращается в начале следующего хода."],
+  [["bandit-9"], "При половине НР или ниже даёт +10 п.п. уклонения, +40 урона в ближнем бою и +20 при стрельбе или броске."],
+  [["bandit-11-health"], "+100 к текущим и максимальным НР и +20 урона в ближнем бою и при атаке метательным оружием."],
+  [["bandit-11-armor"], "+10 п.п. уклонения и +10 физической, термической защиты и защиты головы."],
+  [["bandit-movement-1"], "+1 клетка перемещения в любой броне."],
+  [["bandit-dodge-1"], "+5 п.п. уклонения. За перемещение можно принять защитную стойку и получить ещё +15 п.п. до своего следующего хода."],
   [["engineer-13"], "Выбранный инженер может заменить бросок рецепта Инженерии или Оружейного дела на 15. Квота равна Интеллекту и обновляется каждые 14 дней."],
   [["medic-2"], "Другие участники активного отряда без зависимости получают +1 Силы на станции и в вылазке. Бонусы нескольких медиков не складываются."]
 ].flatMap(([ids, description]) => ids.map(id => [id, description])));
 
-const pendingRpgPerkDescriptions = new Map([
-
-
-  [["assault-19", "saboteur-20"], "Подготовить ответный огонь по противнику, который входит в первую зону дальности или атакует героя."],
-
-
-  [["hunter-5"], "Выбрать согласованный чужой перк 1-го или 3-го ранга без дальнейшего развития его ветки."],
-  [["engineer-14"], "Выбрать согласованный чужой перк до 7-го ранга включительно без дальнейшего развития его ветки."]
-].flatMap(([ids, description]) => ids.map(id => [id, description])));
-
 function rpgPerkDescription(perk) {
-  const pending = pendingRpgPerkDescriptions.get(perk.id);
-  if (pending) return "Согласовано, в разработке: " + pending;
-  return rpgPerkDescriptions.get(perk.id) ?? perk.description;
+  if (perk.id === "hunter-5") return "Открывает выбор одного чужого перка 1-го или 3-го ранга в развитии героя.";
+  if (perk.id === "engineer-14") return "Открывает выбор одного чужого перка до 7-го ранга включительно в развитии героя.";
+  if (["assault-19", "saboteur-20"].includes(perk.id)) return "За основное действие подготовь до двух ответных выстрелов по врагам, входящим в первую зону дальности.";
+  const sharedId = /^bandit-4[89]$|^bandit-5[012]$/.test(perk.id) ? perk.id.replace("bandit-", "hunter-") : perk.id;
+  return rpgPerkDescriptions.get(sharedId) ??
+    (perk.id.startsWith("heavy-gunner-") ? perk.description : "Эффект этого перка пока не подключён в RPG.");
 }
+
+// Shared branches use the same IDs as their existing combat and health rules.
+const medicSharedPerks = [
+  { id: "assault-10", level: 1, title: "Перемещение", description: "+1 клетка перемещения в любой броне." },
+  { id: "assault-11", level: 3, requires: "assault-10", title: "Перемещение · 3", description: "Раз за ход можно потратить 1 Силу или Волю на дополнительное перемещение." },
+  { id: "assault-12", level: 5, requires: "assault-11", title: "Перемещение · 5", description: "Раз за ход можно потратить 1 Силу или Волю на дополнительное основное действие." },
+  { id: "assault-13", level: 7, requires: "assault-12", title: "Перемещение · 7", description: "Ещё +1 клетка к обычному движению." },
+  { id: "assault-14", level: 9, requires: "assault-13", title: "Перемещение · 9", description: "Раз за раунд можно потратить 1 Силу или Волю на дополнительный полный ход." },
+  { id: "assault-15", level: 11, requires: "assault-14", title: "Перемещение · 11", description: "Один раз за бой можно получить дополнительный полный ход без расхода параметров." },
+  { id: "assault-32", level: 1, title: "Выносливость", description: "Раз за бой за 1 Силу восстановить (4 + Сила) × 10 НР без расхода действия и преодолеть боль в этот ход." },
+  { id: "assault-33", level: 3, requires: "assault-32", title: "Выносливость · 3", description: "+100 НР и +10 кг к грузоподъёмности." },
+  { id: "hunter-49", level: 5, title: "Уклонение · 5", description: "+10 п.п. уклонения." },
+  { id: "hunter-50", level: 7, requires: "hunter-49", title: "Уклонение · 7", description: "После первого попадания за бой противник перебрасывает атаку." },
+  { id: "hunter-51", level: 9, requires: "hunter-50", title: "Уклонение · 9", description: "Ещё +5 п.п. уклонения и защитная стойка за перемещение с бонусом +20 п.п." },
+  { id: "hunter-52", level: 11, requires: "hunter-51", title: "Уклонение · 11", description: "Первые два попадания за бой заставляют противника перебросить атаку." }
+];
 
 function availableHeroPerks(hero, level) {
   const known = new Set(heroPerks(hero));
+  const owned = new Set([hero.perk, ...(hero.perks ?? [])].filter(id => id !== hero.borrowedPerk));
   const starting = startingPerks[hero.profession] ?? [];
   const early = known.has("engineer-9");
-  const advanced = (advancedPerkRows[hero.profession] ?? []).map(
+  const rows = advancedPerkRows[hero.profession] ?? [];
+  const advanced = rows.map(
     ([row, requiredLevel, prior, title, description]) => ({
       id: hero.profession + "-" + row,
       level: early && !(hero.profession === "engineer" && row >= 10 && row <= 14) ?
@@ -1881,14 +2145,39 @@ function availableHeroPerks(hero, level) {
     { id: "heavy-gunner-7", level: 7, requires: "heavy-gunner-5", title: "Пулемёт не подведёт", description: "Ещё один выстрел с расходом патрона и отдельные 10–60 урона огнемёта каждой цели." },
     { id: "heavy-gunner-9", level: 9, requires: "heavy-gunner-7", title: "Тяжёлое оружие · 9", description: "Очередь и огнемёт за основное действие со штрафом −15 п.п." }
   ] : [];
-  return [...starting, ...advanced, ...heavyWeapons].filter(perk => !known.has(perk.id) &&
-    (perk.level ?? 1) <= level && (!perk.requires || known.has(perk.requires) ||
+  const shared = hero.profession === "medic" ? medicSharedPerks : [];
+  return [...starting, ...advanced, ...heavyWeapons, ...shared].filter(perk => !known.has(perk.id) &&
+    (perk.level ?? 1) <= level && (!perk.requires || owned.has(perk.requires) ||
+      (perk.requires === "bandit-47" && owned.has("bandit-dodge-1")) ||
       (perk.requires === "assault-44" && (known.has("assault-44-accuracy") || known.has("assault-44-ricochet")))))
-    .flatMap(perk => perk.id !== "assault-44" ? [perk] :
+    .flatMap(perk => perk.id === "bandit-11" ?
+      known.has("bandit-11-health") || known.has("bandit-11-armor") ? [] : [
+        { ...perk, id: "bandit-11-health", title: perk.title + " · живучесть", description: "+100 НР и +20 урона в ближнем бою." },
+        { ...perk, id: "bandit-11-armor", title: perk.title + " · защита", description: "+10 п.п. уклонения и +10 физической, термической защиты и защиты головы." }
+      ] : perk.id !== "assault-44" ? [perk] :
       known.has("assault-44-accuracy") || known.has("assault-44-ricochet") ? [] : [
         { ...perk, id: "assault-44-accuracy", title: "Штурмовик · 9 · точность", description: "+10 п.п. точности очередей." },
         { ...perk, id: "assault-44-ricochet", title: "Штурмовик · 9 · рикошет", description: "+10 п.п. рикошета от прямых выстрелов." }
       ]);
+}
+
+function foreignPerkChoices(hero) {
+  if (hero.borrowedPerk || !hasAnyPerk(hero, "hunter-5", "engineer-14")) return [];
+  const known = heroPerks(hero);
+  const knownEffects = new Set(known.map(id => rpgPerkDescriptions.get(id)).filter(Boolean));
+  const ranks = hero.profession === "hunter" ? [1, 3] : [1, 3, 5, 7];
+  return Object.keys(startingPerks).filter(profession => profession !== hero.profession)
+    .flatMap(profession => [...startingPerks[profession].map(perk => ({ ...perk, level: 1 })),
+      ...(advancedPerkRows[profession] ?? []).map(([row, level, , title]) => ({ id: profession + "-" + row, level, title }))])
+    .filter(perk => ranks.includes(perk.level) && rpgPerkDescriptions.has(perk.id) &&
+      !rpgPerkDescription(perk).includes("пока не подключён") &&
+      !rpgPerkDescription(perk).includes("пока не применяется") && !known.includes(perk.id))
+    .filter(perk => {
+      const effect = rpgPerkDescriptions.get(perk.id);
+      if (knownEffects.has(effect)) return false;
+      knownEffects.add(effect);
+      return true;
+    });
 }
 
 function renderLevelUp(hero) {
@@ -1902,7 +2191,25 @@ function renderLevelUp(hero) {
   legend.textContent = perks.length ? "Выбери новый перк" : "Доступных перков пока нет";
   choices.append(legend);
   let selected = "";
-  const confirm = rosterButton("Поднять уровень", () => levelUpRosterHero(selectedRosterIndex, selected), Boolean(perks.length));
+  const bonusChoices = document.createElement("fieldset");
+  const bonusTitle = document.createElement("legend");
+  bonusTitle.textContent = "Бонусный параметр · +1";
+  bonusChoices.append(bonusTitle);
+  let bonusAttribute = "";
+  const confirm = rosterButton("Поднять уровень", () => levelUpRosterHero(selectedRosterIndex, selected, bonusAttribute),
+    Boolean(perks.length) || level === 4);
+  const refreshConfirm = () => { confirm.disabled = (perks.length > 0 && !selected) || (level === 4 && !bonusAttribute); };
+  if (level === 4) {
+    for (const [key, label] of attributes) {
+      const card = makeRadio("level-attribute", key, label + " · " + (hero.attributes?.[key] ?? 0) + " → " +
+        ((hero.attributes?.[key] ?? 0) + 1));
+      card.firstElementChild.onchange = () => {
+        bonusAttribute = key;
+        refreshConfirm();
+      };
+      bonusChoices.append(card);
+    }
+  }
   for (const perk of perks) {
     const card = makeRadio("level-perk", perk.id, "");
     card.classList.add("level-perk-card");
@@ -1918,14 +2225,41 @@ function renderLevelUp(hero) {
     card.append(content);
     card.firstElementChild.onchange = () => {
       selected = perk.id;
-      confirm.disabled = false;
+      refreshConfirm();
     };
     choices.append(card);
   }
-  get("station-level-up").replaceChildren(title, choices, confirm);
+  get("station-level-up").replaceChildren(title, choices, ...(level === 4 ? [bonusChoices] : []), confirm);
 }
 
-function levelUpRosterHero(index, perkId) {
+function attributeTreatCost(value) {
+  return value >= 5 ? 12 : 6;
+}
+
+function improveRosterAttribute(hero, key) {
+  const healthGain = key === "strength" ? 10 : 0;
+  const intelligenceGain = Number(key === "intelligence");
+  return {
+    ...hero,
+    attributes: { ...hero.attributes, [key]: (hero.attributes?.[key] ?? 0) + 1 },
+    health: (hero.health ?? 120) + healthGain,
+    currentHealth: heroCurrentHealth(hero) + healthGain,
+    pendingBonusSkills: (hero.pendingBonusSkills ?? 0) + intelligenceGain,
+    intelligenceSkillLevels: intelligenceGain ? [...(hero.intelligenceSkillLevels ?? []), hero.level ?? 1] : hero.intelligenceSkillLevels,
+    resources: { ...hero.resources, treats: (hero.resources?.treats ?? 0) + intelligenceGain }
+  };
+}
+
+function claimRosterBonusSkill(hero, id) {
+  if (!(hero.pendingBonusSkills > 0) || (hero.skills ?? []).some(skill => skill.id === id)) return hero;
+  const [learnedAtLevel, ...remaining] = hero.intelligenceSkillLevels ?? [];
+  const skill = { id, bonus: 0, ...(learnedAtLevel != null ? { learnedAtLevel } : {}) };
+  return { ...hero, pendingBonusSkills: hero.pendingBonusSkills - 1,
+    intelligenceSkillLevels: remaining,
+    skills: [...(hero.skills ?? []), skill] };
+}
+
+function levelUpRosterHero(index, perkId, bonusAttribute) {
   const hero = stationRoster()[index];
   const level = hero.level ?? 1;
   const threshold = experienceThresholds[level - 1];
@@ -1933,21 +2267,29 @@ function levelUpRosterHero(index, perkId) {
   const perks = availableHeroPerks(hero, level + 1);
   const selected = perks.find(perk => perk.id === perkId);
   if (perks.length && !selected) return;
+  const bonus = level + 1 === 4 ? attributes.find(([key]) => key === bonusAttribute) : null;
+  if (level + 1 === 4 && !bonus) return;
 
   const gain = 10 * (rollBetween(1, 4) + (hero.attributes?.strength ?? 0)) +
     (hasAnyPerk(hero, "engineer-24", "heavy-tank-10") ? 20 : 0);
   const treats = 4 + (hero.attributes?.intelligence ?? 0);
   rosterMode = "detail";
-  if (updateRosterHero(index, current => ({
-    ...current, level: level + 1, experience: current.experience - threshold,
-    health: (current.health ?? 120) + gain, currentHealth: heroCurrentHealth(current) + gain,
-    perks: selected ? [...heroPerks(current), selected.id] : heroPerks(current),
-    pendingLevelPerks: (current.pendingLevelPerks ?? 0) + Number(!selected),
-    resources: { ...current.resources, treats: (current.resources?.treats ?? 0) + treats }
-  }))) {
+  if (updateRosterHero(index, current => {
+    const updated = {
+      ...current, level: level + 1, experience: current.experience - threshold,
+      health: (current.health ?? 120) + gain, currentHealth: heroCurrentHealth(current) + gain,
+      perks: selected ? [...heroPerks(current), selected.id] : heroPerks(current),
+      pendingLevelPerks: (current.pendingLevelPerks ?? 0) + Number(!selected),
+      resources: { ...current.resources, treats: (current.resources?.treats ?? 0) + treats }
+    };
+    return bonus ? improveRosterAttribute(updated, bonus[0]) : updated;
+  })) {
     const result = get("station-level-result");
-    result.textContent = hero.name + " · уровень " + (level + 1) + " · здоровье +" + gain + " НР · +" +
-      treats + " плюшек" + (selected ? " · перк: " + selected.title : " · выбор перка отложен");
+    result.textContent = hero.name + " · уровень " + (level + 1) + " · здоровье +" +
+      (gain + (bonus?.[0] === "strength" ? 10 : 0)) + " НР · +" + (treats + Number(bonus?.[0] === "intelligence")) +
+      " плюшек" + (bonus ? " · " + bonus[1] + " +1" : "") +
+      (bonus?.[0] === "intelligence" ? " · доступен новый навык" : "") +
+      (selected ? " · перк: " + selected.title : " · выбор перка отложен");
     result.hidden = false;
   } else {
     rosterMode = "level";
@@ -1955,34 +2297,57 @@ function levelUpRosterHero(index, perkId) {
 }
 
 function renderRosterDevelopment(hero) {
+  const panel = get("station-hero-development");
+  const heroKey = hero.id ?? "main";
+  const openGroups = new Set(panel.dataset.heroKey === heroKey
+    ? [...panel.querySelectorAll("details[open]")].map(group => group.dataset.group) : []);
+  panel.dataset.heroKey = heroKey;
   const balance = hero.resources?.treats ?? 0;
+  const costLabel = cost => cost + " " + ({ one: "плюшка", few: "плюшки", many: "плюшек" }[
+    new Intl.PluralRules("ru").select(cost)] ?? "плюшек");
   const heading = document.createElement("h3");
   heading.textContent = "Плюшки · " + hero.name + " · " + balance;
-  const buy = (title, cost, update) => makePurchase(title, cost + " пл.", balance < cost, () => {
+  const group = (key, label, cost, controls, emptyText) => {
+    const details = document.createElement("details");
+    details.className = "hero-development-group";
+    details.dataset.group = key;
+    details.open = openGroups.has(key);
+    const summary = document.createElement("summary");
+    summary.textContent = label;
+    if (cost != null) {
+      const price = document.createElement("span");
+      price.className = "hero-development-price";
+      price.textContent = costLabel(cost);
+      summary.append(price);
+    }
+    const content = document.createElement("div");
+    content.className = "hero-development-options";
+    if (controls.length) content.append(...controls);
+    else {
+      const empty = document.createElement("p");
+      empty.textContent = emptyText;
+      content.append(empty);
+    }
+    details.append(summary, content);
+    return details;
+  };
+  const buy = (title, cost, update) => makePurchase(title, costLabel(cost), balance < cost, () => {
     updateRosterHero(selectedRosterIndex, current => {
       if ((current.resources?.treats ?? 0) < cost) return current;
       const updated = update(current);
-      return { ...updated, resources: { ...updated.resources, treats: current.resources.treats - cost } };
+      return { ...updated, resources: { ...updated.resources, treats: updated.resources.treats - cost } };
     });
   });
-  const statButtons = attributes.filter(([key]) => (hero.attributes?.[key] ?? 0) < attributeMaximum)
-    .map(([key, title]) => buy(title + " +1", 6, current => ({
-      ...current,
-      health: key === "strength" ? (current.health ?? 120) + 30 : current.health,
-      pendingBonusSkills: (current.pendingBonusSkills ?? 0) + Number(key === "intelligence"),
-      attributes: { ...current.attributes, [key]: (current.attributes?.[key] ?? 0) + 1 }
-    })));
+  const statButtons = attributes.map(([key, title]) =>
+    buy(title + " +1", attributeTreatCost(hero.attributes?.[key] ?? 0), current => improveRosterAttribute(current, key)));
   const skills = hero.skills ?? [];
   const allSkills = Object.values(skillGroups).flat();
-  const skillButtons = allSkills.flatMap(([id, title]) => {
-    const learned = skills.find(skill => skill.id === id);
-    if ((learned?.bonus ?? 0) >= 2) return [];
-    const bonus = learned ? (learned.bonus ?? 0) + 1 : 0;
-    return [buy((!learned ? "Изучить" : bonus === 1 ? "Любимый навык" : "Мастерский навык") + " — " + title,
-      bonus === 2 ? 4 : 2, current => ({
-        ...current, skills: [...(current.skills ?? []).filter(skill => skill.id !== id), { id, bonus }]
-      }))];
-  });
+  const learned = new Map(skills.map(skill => [skill.id, skill.bonus ?? 0]));
+  const skillOptions = (rank, cost) => allSkills.filter(([id]) => (learned.get(id) ?? -1) === rank)
+    .map(([id, title]) => buy(title, cost, current => ({
+      ...current, skills: [...(current.skills ?? []).filter(skill => skill.id !== id),
+        { ...(current.skills ?? []).find(skill => skill.id === id), id, bonus: rank + 1 }]
+    })));
   const bonusSelect = document.createElement("select");
   bonusSelect.setAttribute("aria-label", "Бонусный навык");
   bonusSelect.replaceChildren(new Option("Выбери бонусный навык", ""),
@@ -1990,34 +2355,45 @@ function renderRosterDevelopment(hero) {
   const claim = rosterButton("Изучить бесплатно · " + (hero.pendingBonusSkills ?? 0), () => {
     const id = bonusSelect.value;
     if (!id) return;
-    updateRosterHero(selectedRosterIndex, current => {
-      if (!(current.pendingBonusSkills > 0) || (current.skills ?? []).some(skill => skill.id === id)) return current;
-      return { ...current, pendingBonusSkills: current.pendingBonusSkills - 1,
-        skills: [...(current.skills ?? []), { id, bonus: 0 }] };
-    });
+    updateRosterHero(selectedRosterIndex, current => claimRosterBonusSkill(current, id));
   }, true);
   bonusSelect.onchange = () => { claim.disabled = !bonusSelect.value; };
   const bonusControls = hero.pendingBonusSkills > 0 ? [bonusSelect, claim] : [];
   const perkPrice = 4 + (hero.purchasedPerks ?? 0);
   const purchasable = availableHeroPerks(hero, hero.level ?? 1);
-  const perkChoice = document.createElement("select");
-  perkChoice.setAttribute("aria-label", "Перк для покупки");
-  perkChoice.replaceChildren(new Option(purchasable.length ? "Выбери перк" : "Нет доступных перков", ""),
-    ...purchasable.map(perk => new Option(perk.title, perk.id)));
-  const perkDescription = document.createElement("p");
-  const purchasePerk = rosterButton("Купить перк · " + perkPrice + " пл.", () =>
-    acquireRosterPerk(perkChoice.value, true), true);
-  const claimPerk = rosterButton("Выбрать отложенный перк", () => acquireRosterPerk(perkChoice.value, false), true);
-  claimPerk.hidden = !(hero.pendingLevelPerks > 0);
-  perkChoice.onchange = () => {
-    perkDescription.textContent = purchasable.find(perk => perk.id === perkChoice.value)?.description ?? "";
-    purchasePerk.disabled = !perkChoice.value || balance < perkPrice;
-    claimPerk.disabled = !perkChoice.value;
-  };
-  get("station-hero-development").replaceChildren(heading, ...bonusControls, ...statButtons,
+  const perkOptions = purchasable.map(perk => {
+    const row = document.createElement("div");
+    row.className = "hero-perk-purchase";
+    const rank = perk.level ?? 1;
+    const title = perk.title.endsWith(" · " + rank) ? perk.title.slice(0, -(" · " + rank).length) : perk.title;
+    const label = title + " · " + rank + "-й уровень";
+    const purchase = rosterButton(label, () => acquireRosterPerk(perk.id, true), balance < perkPrice);
+    const description = document.createElement("small");
+    description.textContent = rpgPerkDescription(perk);
+    row.append(purchase, description);
+    if (hero.pendingLevelPerks > 0) row.append(rosterButton("Выбрать бесплатно", () => acquireRosterPerk(perk.id, false)));
+    return row;
+  });
+  const foreign = foreignPerkChoices(hero);
+  const foreignSelect = document.createElement("select");
+  foreignSelect.setAttribute("aria-label", "Перк чужой профессии");
+  foreignSelect.replaceChildren(new Option("Выбери чужой перк", ""), ...foreign.map(perk =>
+    new Option(perk.title + " · " + perk.level + " ур. · " + rpgPerkDescription(perk), perk.id)));
+  const claimForeign = rosterButton("Взять чужой перк", () => {
+    updateRosterHero(selectedRosterIndex, current => foreignPerkChoices(current).some(perk => perk.id === foreignSelect.value)
+      ? { ...current, borrowedPerk: foreignSelect.value } : current);
+  }, true);
+  foreignSelect.onchange = () => { claimForeign.disabled = !foreignSelect.value; };
+  panel.replaceChildren(heading,
+    group("attribute", "Купить параметр · от 6 плюшек", null, statButtons),
     buy("Здоровье +10", 1, current => ({ ...current, health: (current.health ?? 120) + 10 })),
     buy("Защита от радиации +1", 4, current => ({ ...current, radiationProtection: (current.radiationProtection ?? 0) + 1 })),
-    ...skillButtons, perkChoice, perkDescription, purchasePerk, claimPerk);
+    group("favorite", "Сделать навык любимым", 2, skillOptions(0, 2), "Нет изученных навыков, которые можно сделать любимыми."),
+    group("master", "Сделать навык мастерским", 4, skillOptions(1, 4), "Сначала сделай навык любимым."),
+    group("learn", "Изучить новый навык", 2, skillOptions(-1, 2), "Все навыки изучены."),
+    group("perk", "Купить перк", perkPrice, perkOptions, "На этом уровне нет доступных перков."),
+    ...(bonusControls.length ? [group("bonus", "Бонусные навыки", null, bonusControls)] : []),
+    ...(foreign.length ? [group("foreign", "Перк чужой профессии", null, [foreignSelect, claimForeign])] : []));
 }
 
 function acquireRosterPerk(id, paid) {
@@ -2037,7 +2413,7 @@ function acquireRosterPerk(id, paid) {
 }
 
 function renderEquippedSlots(hero) {
-  const weapons = [...shopCatalog.melee, ...shopCatalog.pistols, ...shopCatalog.light, ...shopCatalog.heavy,
+  const weapons = [...shopCatalog.melee, ...shopCatalog.pistols, ...shopCatalog.light, ...shopCatalog.heavy, ...shopCatalog.throwing,
     ...craftedEquipment.filter(item => item.hex)];
   const stock = sharedCampaignInventory();
   const slotTypes = [
@@ -2158,12 +2534,14 @@ function openStationScene(scene) {
     const stage = profile.campaign.technopark?.stage;
     get("select-technopark").disabled = routinePending || profile.campaign.stationDialogue?.armorLoan === "due" || Boolean(profile.campaign.hero.dead) || Boolean(stage && stage !== "complete");
     get("select-technopark").textContent = stage === "complete" ? "Пройти задание снова" : "Выбрать задание";
-    const due = stage === "complete" ? technoparkSubmissionExperience(profile.campaign.hero, profile.campaign.technopark) : null;
-    get("technopark-status").textContent = due
+    get("technopark-status").textContent = stage === "complete"
       ? "Охранник вернулся на Автозаводскую. Дима Лось выдал " + formatMoney(profile.campaign.technopark.moneyAward ??
-        technoparkMoneyReward(profile.campaign.hero)) + " и " + (due.mission + due.medicine) + " опыта."
+        technoparkMoneyReward(profile.campaign.hero)) + "." +
+        (profile.campaign.technopark.submissionExperience?.length
+          ? " Опыт: " + profile.campaign.technopark.submissionExperience.map(award => award.name + " +" + award.xp).join(", ") + "." : "")
       : stage === "defeat" ? "Задание провалено." : "";
   }
+  if (scene === "missions") renderResourceMissionCard();
   show("campaign", "station-scene-title");
 }
 
@@ -2178,9 +2556,10 @@ get("inspect-technopark").onclick = () => {
 };
 get("select-technopark").onclick = () => {
   const { campaign } = profile;
-  if (needsStationRoutine(campaign) || campaign.stationDialogue?.armorLoan === "due" || campaign.hero.dead || (campaign.technopark && campaign.technopark.stage !== "complete")) return;
+  if (resourceQuestActive(campaign) || needsStationRoutine(campaign) || campaign.stationDialogue?.armorLoan === "due" || campaign.hero.dead || (campaign.technopark && campaign.technopark.stage !== "complete")) return;
   saveTechnopark({
     stage: "briefing", guestParticipates: Boolean(campaign.guest && completedMissionCount(campaign) > 0),
+    participants: stationRoster().filter(hero => !hero.dead).map((hero) => expeditionMemberKey(campaign, hero)),
     hp: heroCurrentHealth(campaign.hero) + (campaign.stationLife?.missionEffects.health ?? 0),
     ratsCleared: false, searched: false
   }, { calendar: advanceCampaignCalendar(campaign, 0, 0) });
@@ -2194,8 +2573,36 @@ function saveTechnopark(mission, changes = {}) {
   const previous = campaign.technopark;
   if(previous?.stage==='battle'&&mission.stage==='battle'&&mission.revision!=null&&previous.revision!=null&&mission.revision!==previous.revision)return;
   changes=technoparkMemberChanges(technoparkActor(previous),changes);
+  if(mission.stage==='defeat')changes.hero={...(changes.hero??campaign.hero),dead:true};
+  if (mission.reactionLoads) {
+    const applyLoads = (hero, index) => {
+      const loads = mission.reactionLoads[index];
+      return loads ? { ...hero, loadedWeapons: { ...hero.loadedWeapons, ...loads } } : hero;
+    };
+    changes.hero = applyLoads(changes.hero ?? campaign.hero, 0);
+    changes.companions = (changes.companions ?? campaign.companions ?? []).map(hero =>
+      applyLoads(hero, mission.units.findIndex(unit => unit.controlled && unit.memberId === hero.id)));
+    delete mission.reactionLoads;
+  }
   mission=technoparkSyncTurn(mission,previous);mission.revision=(previous?.revision??0)+1;
   if(mission.units){if(mission.units[0])changes.hero={...(changes.hero??campaign.hero),currentHealth:mission.units[0].hp};changes.companions=(changes.companions??campaign.companions??[]).map(member=>{const unit=mission.units.find(unit=>unit.controlled&&unit.memberId===member.id);return unit?{...member,currentHealth:unit.hp}:member;});}
+  if (["battle", "encounter-preview"].includes(previous?.stage) && ["rat-aftermath", "guard-aftermath"].includes(mission.stage)) {
+    const participants = expeditionBattleMembers(mission);
+    const enemies = mission.units.filter(unit => !unit.hero && !unit.ally && !unit.controlled && unit.hp <= 0);
+    const base = (mission.kind === "rats" ? 5 : 7) * enemies.length;
+    const awards = expeditionExperienceShares(campaign, participants, base);
+    changes = { ...changes, ...applyExpeditionExperience({ ...campaign, ...changes }, awards) };
+    mission = { ...mission, battleExperience: [...(mission.battleExperience ?? []),
+      { kind: mission.kind, awards }] };
+  }
+  if (["rat-aftermath", "guard-aftermath"].includes(mission.stage) &&
+      (previous?.stage !== mission.stage || changes.inventory)) {
+    const inventory = { ...(changes.inventory ?? sharedCampaignInventory()) };
+    const members = new Set(expeditionBattleMembers(mission));
+    const refill = (hero, key) => members.has(key) ? refillQuickGrenades(hero, inventory) : hero;
+    changes = { ...changes, inventory, hero: refill(changes.hero ?? campaign.hero, "main"),
+      companions: (changes.companions ?? campaign.companions ?? []).map(hero => refill(hero, hero.id ?? hero.name)) };
+  }
   const observedHealth = mission.units?.[0]?.hp ?? mission.hp;
   if (Number.isFinite(observedHealth)) {
     mission = { ...mission, lowestHealth: Math.min(mission.lowestHealth ?? observedHealth, observedHealth) };
@@ -2224,7 +2631,9 @@ function saveTechnopark(mission, changes = {}) {
   displaySavedTechnopark(mission);
 }
 
-function displaySavedTechnopark(mission, bannerShown = false) {
+function displaySavedTechnopark(mission,bannerShown=false,deathsShown=false) {
+  if(mission.units&&activeScreen==='technopark')observeTechnoparkDeaths(mission);
+
   const terminal = ["rat-aftermath", "guard-aftermath", "defeat"].includes(mission.stage);
   if (!bannerShown && terminal && activeScreen === "technopark" && !get("technopark-hex").hidden) {
     const banner = get("technopark-battle-banner");
@@ -2258,7 +2667,7 @@ function displaySavedTechnopark(mission, bannerShown = false) {
 function heroHexMovement(hero) {
   const armor = stationItem(hero.equipment?.armor);
   const penalty = wearsHeavyArmor(armor) ? 2 : armor?.armorClass === "medium" ? 1 : 0;
-  const bonus = heroPerks(hero).some(id => id === "assault-10" || id === "heavy-tank-16") ? 1 : 0;
+  const bonus = hasAnyPerk(hero, "assault-10", "heavy-tank-16", "bandit-movement-1") ? 1 : 0;
   return 4 - penalty + bonus + Number(hasSharedPassive(hero, "movement7")) +
     Number(wearsHeavyArmor(armor) && hasSharedPassive(hero, "armor7"));
 }
@@ -2292,8 +2701,8 @@ function prepareTechnoparkEncounter(mission, kind) {
   const difficulty = 11 + enemy.level;
   const check = technoparkSkillCheck(encounterKnowledgeSkill("tunnel"), difficulty);
   saveTechnopark({ ...mission, stage: "encounter-preview", kind, knowledgeMargin: check.total - difficulty,
-    checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success)] },
-    technoparkCheckExperience(check.success));
+    checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success, check.actor)] },
+    technoparkCheckExperience(check.success, check.actor));
 }
 
 function technoparkBattle(mission, kind, changes) {
@@ -2307,12 +2716,13 @@ function technoparkBattle(mission, kind, changes) {
   let distanceFromHero = 5;
   if (rats) {
     const stealth = rollBetween(1, 20) + 4;
-    const armor = stationItem(character.equipment?.armor);
-    const awareness = technoparkSkillCheck("awareness", stealth, armor?.movingThreatDetection ?? 0);
+    const scout = technoparkSkillActor("awareness");
+    const armor = stationItem(scout.equipment?.armor);
+    const awareness = technoparkSkillCheck("awareness", stealth, armor?.movingThreatDetection ?? 0, scout);
     distanceFromHero = awareness.success ? 4 : 2;
-    if (awareness.success) changes = { ...changes, ...technoparkCheckExperience(true, changes?.hero ?? character) };
+    if (awareness.success) changes = { ...changes, ...technoparkCheckExperience(true, awareness.actor) };
     checks = [...checks, "Крысы: Скрытность " + stealth + ". " + awareness.text +
-      technoparkExperienceNote(awareness.success) + " Начальная дистанция: " + distanceFromHero + " гекса."];
+      technoparkExperienceNote(awareness.success, awareness.actor) + " Начальная дистанция: " + distanceFromHero + " гекса."];
   }
   const positions = [];
   for (let r = 0; r < H; r++) for (let col = 0; col < W; col++) {
@@ -2341,6 +2751,7 @@ function technoparkBattle(mission, kind, changes) {
   const team=(profile.campaign.companions??[]).filter(member=>!member.dead&&heroCurrentHealth(member)>0).map((member,i)=>({controlled:true,memberId:member.id,name:member.name,q:-Math.floor((i+1)/2),r:i+1,hp:mission.units?.find(unit=>unit.memberId===member.id)?.hp??heroCurrentHealth(member),agility:member.attributes?.agility??0,armor:heroSheetCombatStats(member).physical,thermalArmor:heroSheetCombatStats(member).thermal,headArmor:heroSheetCombatStats(member).headArmor}));
   const units = [hero,...team, ...(!rats && mission.guardJoins ? [guard] : []),
     ...(guest?.hp > 0 ? [guest] : []), ...enemies];
+  placeBattleFormation(units, profile.campaign.battleFormation, W, H);
   const order = units.map((unit, index) => ({
     index, result: rollBetween(1, 20) + (unit.hero ? (character.attributes?.agility ?? 0) + bonusAgility : unit.attributes?.agility ?? unit.agility) +
       (unit.controlled && hasSharedPassive(unit.hero ? character :
@@ -2348,7 +2759,7 @@ function technoparkBattle(mission, kind, changes) {
   })).sort((a, b) => b.result - a.result).map(entry => entry.index);
   const moveBudget = heroHexMovement(character);
   const obstacles=[];const occupied=new Set(units.map(unit=>key(unit.q,unit.r)));for(let col=3;col<W-2;col+=3){const r=col%2?0:H-1,q=col-Math.floor(r/2);if(!occupied.has(key(q,r)))obstacles.push({q,r,kind:col%2?'crate':'bags'});}
-  let battle = { ...mission, obstacles, checks, stage: "battle", kind, gridVersion: 2, acted: false, steps: moveBudget, moveBudget, lighting: "lamps", round: 1, attack: null,
+  let battle = { ...mission, recoverableThrows: {}, fireZones:[], flameTarget:null, grenadeTarget:null,obstacles, checks, stage: "battle", kind, gridVersion: 2, acted: false, steps: moveBudget, moveBudget, lighting: "lamps", round: 1, attack: null,
     combatNote: "", units, order, playerUnit:0, resources:RpgHexTurns.create(moveBudget),turnReset:true,originExtraUsed: false, intoxication: 0, feintTarget: null, catRescueUsed: false };
   const firstPlayer=order.find(index=>units[index].controlled&&units[index].hp>0);
   battle=runTechnoparkEnemyTurns(battle,order.slice(0,order.indexOf(firstPlayer)));
@@ -2358,8 +2769,18 @@ function technoparkBattle(mission, kind, changes) {
   } : changes);
 }
 
-function technoparkSkillCheck(id, dc, equipmentBonus = 0) {
-  const {stationLife}=profile.campaign;const hero=profile.campaign.technopark?.stage==='battle'?technoparkActor():profile.campaign.hero;
+function technoparkSkillActor(id) {
+  const campaign = profile.campaign;
+  const mission = campaign.technopark;
+  if (mission?.stage === "battle") return technoparkActor();
+  const participants = new Set(technoparkMissionMembers(campaign, mission));
+  return stationSkillUsers(id).find(({ hero }) => participants.has(expeditionMemberKey(campaign, hero)) &&
+    heroCurrentHealth(hero) > 0 && (id !== "athletics" || mission?.stage !== "anomaly" ||
+      technoparkCanRunFromAnomaly(hero)))?.hero ?? campaign.hero;
+}
+
+function technoparkSkillCheck(id, dc, equipmentBonus = 0, hero = technoparkSkillActor(id)) {
+  const { stationLife } = profile.campaign;
   const [, , attribute] = skillGroups["civil-skills"].find(([key]) => key === id);
   const bonus = skillCheckValue(hero, id);
   const effects = stationLife?.missionEffects;
@@ -2371,10 +2792,10 @@ function technoparkSkillCheck(id, dc, equipmentBonus = 0) {
     line.includes(label + ":") && line.endsWith("не удалось.")).length : 0;
   const modifier = bonus + restBonus + (effects?.actions ?? 0) + equipmentBonus -
     Number(hero.legend === "wastelander") + Math.min(5, failures);
-  const check = technoparkCheckResult(label, modifier, dc);
+  const check = { ...technoparkCheckResult(label, modifier, dc), actor: hero };
   if (id !== "awareness" || check.success || !hasAnyPerk(hero, "hunter-27", "engineer-33")) return check;
   const reroll = technoparkCheckResult(label + " · повторный бросок", modifier - 2, dc);
-  return { ...reroll, text: check.text + " " + reroll.text };
+  return { ...reroll, actor: hero, text: check.text + " " + reroll.text };
 }
 
 function technoparkCheckResult(title, bonus, dc, die = rollBetween(1, 20)) {
@@ -2388,22 +2809,26 @@ function technoparkCheckResult(title, bonus, dc, die = rollBetween(1, 20)) {
 const technoparkSkillExperience = 5;
 
 function technoparkCheckExperience(success, hero = profile.campaign.technopark?.stage==='battle'?technoparkActor():profile.campaign.hero) {
-  return success ? { hero: { ...hero, experience: (hero.experience ?? 0) + technoparkExperienceAmount(hero, technoparkSkillExperience) } } : {};
+  const campaign = profile.campaign;
+  const member = expeditionMemberKey(campaign, hero);
+  const xp = technoparkExperienceAmount(hero, technoparkSkillExperience);
+  return success ? applyExpeditionExperience(campaign, [{ member, xp }]) : {};
 }
 
-function technoparkExperienceNote(success) {
-  return success ? " +" + technoparkExperienceAmount(profile.campaign.hero, technoparkSkillExperience) + " опыта." : "";
+function technoparkExperienceNote(success, hero = profile.campaign.hero) {
+  return success ? " +" + technoparkExperienceAmount(hero, technoparkSkillExperience) + " опыта." : "";
 }
 
 function recordTechnoparkCheck(mission, flag, id, dc, successText, failureText) {
   if (mission[flag] != null) return;
-  const { success, text } = technoparkSkillCheck(id, dc);
-  saveTechnopark({ ...mission, [flag]: success, checks: [...(mission.checks ?? []), text + technoparkExperienceNote(success)],
-    note: success ? successText : failureText }, technoparkCheckExperience(success));
+  const { success, text, actor } = technoparkSkillCheck(id, dc);
+  saveTechnopark({ ...mission, [flag]: success, checks: [...(mission.checks ?? []), text + technoparkExperienceNote(success, actor)],
+    note: success ? successText : failureText }, technoparkCheckExperience(success, actor));
 }
 
-function technoparkAnomalySkill(hero) {
-  return skillCheckValue(hero, "engineering") >= skillCheckValue(hero, "science") ? "engineering" : "science";
+function technoparkAnomalySkill() {
+  return skillCheckValue(technoparkSkillActor("engineering"), "engineering") >=
+    skillCheckValue(technoparkSkillActor("science"), "science") ? "engineering" : "science";
 }
 
 function technoparkCanRunFromAnomaly(hero) {
@@ -2433,22 +2858,23 @@ function useStationTool(id, kind) {
 
 function resolveTechnoparkAnomaly(method, toolId) {
   const { hero, technopark: mission, stationLife } = profile.campaign;
-  if (mission.stage !== "anomaly" || (method === "athletics" && !technoparkCanRunFromAnomaly(hero))) return;
+  if (mission.stage !== "anomaly" ||
+      (method === "athletics" && !technoparkCanRunFromAnomaly(technoparkSkillActor("athletics")))) return;
   const checks = [...(mission.checks ?? [])];
   const repair = toolId ? useStationTool(toolId, "repair") : null;
   if (toolId && (method !== "ground" || !repair)) return;
   const toolChanges = repair ? { inventory: repair.inventory } : {};
   if (repair) checks.push(repair.tool.title + " · +2 к Инженерии, списан 1 заряд.");
   if (method !== "save") {
-    const skill = method === "ground" ? repair ? "engineering" : technoparkAnomalySkill(hero) : method;
+    const skill = method === "ground" ? repair ? "engineering" : technoparkAnomalySkill() : method;
     const attempt = {
       ground: "пытается заземлить аномалию кабелем со стены",
       athletics: "пытается отбежать от разряда",
       stealth: "пытается укрыться в нише"
     }[method];
-    checks.push(hero.name + " " + attempt + ".");
     const check = technoparkSkillCheck(skill, method === "ground" ? 14 : 13, repair?.tool.toolBonus ?? 0);
-    checks.push(check.text + technoparkExperienceNote(check.success));
+    checks.push(check.actor.name + " " + attempt + ".");
+    checks.push(check.text + technoparkExperienceNote(check.success, check.actor));
     if (check.success) {
       const note = {
         ground: "Разряд ушёл по кабелю в землю. Теперь проход безопасен.",
@@ -2457,7 +2883,7 @@ function resolveTechnoparkAnomaly(method, toolId) {
       }[method];
       checks.push("Герой миновал аномалию без урона.");
       saveTechnopark({ ...mission, stage: "anomaly-cleared", anomalyResolved: true, checks, note },
-        { ...toolChanges, ...technoparkCheckExperience(true) });
+        { ...toolChanges, ...technoparkCheckExperience(true, check.actor) });
       return;
     }
   }
@@ -2488,18 +2914,19 @@ function resolveTechnoparkAnomaly(method, toolId) {
     "Герой погиб от разряда.");
   saveTechnopark({ ...mission, stage: hp > 0 ? "anomaly-aftermath" : "defeat",
     anomalyResolved: true, units, hp, checks, medicalNote: "" }, hp > 0 ? toolChanges : {
-    ...toolChanges, hero: { ...hero, dead: true }, lossReason: "Герой погиб в электрической аномалии."
+    ...toolChanges, hero: { ...hero, dead: true }, lossReason: "Герой погиб в электрической аномалии.",
+    defeatContext: { environment: mission.environment ?? "tunnel", cause: "anomaly" }
   });
 }
 
 function sneakPastTechnoparkGuard(mission) {
   const check = technoparkSkillCheck("stealth", 12);
-  mission = { ...mission, checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success)] };
+  mission = { ...mission, checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success, check.actor)] };
   if (!check.success) {
     saveTechnopark({ ...mission, stage: "guard-encounter", note: "Страж заметил вас и перекрыл выход." });
     return;
   }
-  saveTechnopark({ ...mission, stage: "rescue", note: "Вы с охранником тихо обошли Стража." }, technoparkCheckExperience(true));
+  saveTechnopark({ ...mission, stage: "rescue", note: "Вы с охранником тихо обошли Стража." }, technoparkCheckExperience(true, check.actor));
 }
 
 function technoparkDoor(mission, method, toolId) {
@@ -2518,21 +2945,18 @@ function technoparkDoor(mission, method, toolId) {
   const pick = toolId ? useStationTool(toolId, "lockpick") : null;
   if (toolId && (method !== "lock" || !pick)) return;
   const toolChanges = pick ? { inventory: pick.inventory } : {};
-  const skill = hero.skills?.find(entry => entry.id === "thievery");
-  const bonus = method === "lock" ?
-    (skill ? campaignSkillValue(hero, "agility", skill) : (hero.attributes?.agility ?? 0)) :
-    effectiveHeroAttribute(hero, "strength");
   const dc = method === "lock" ? (mission.latchExamined ? 12 : 15) : 12;
-  const check = technoparkCheckResult(hero.name + " · " + (method === "lock" ? "Воровские умения" : "Сила"),
-    bonus + fatigue + (pick?.tool.toolBonus ?? 0) - Number(method === "lock" && hero.legend === "wastelander"), dc);
+  const check = method === "lock" ? technoparkSkillCheck("thievery", dc, pick?.tool.toolBonus ?? 0) :
+    { ...technoparkCheckResult(hero.name + " · Сила", effectiveHeroAttribute(hero, "strength") + fatigue, dc), actor: hero };
   mission = { ...mission, checks: [...(mission.checks ?? []),
     ...(pick ? [pick.tool.title + " · списан 1 заряд."] : []),
-    check.text + technoparkExperienceNote(check.success)] };
+    check.text + technoparkExperienceNote(check.success, check.actor)] };
   const tries = lockAttempts + Number(method === "lock");
   mission.lockAttempts = tries;
   if (check.success) {
     saveTechnopark({ ...mission, stage: method === "lock" ? "guard-choice" : "guard-encounter",
-      note: method === "lock" ? "" : "Дверь поддалась. На шум прибежал Страж." }, { ...toolChanges, ...technoparkCheckExperience(true) });
+      note: method === "lock" ? "" : "Дверь поддалась. На шум прибежал Страж." }, { ...toolChanges,
+        ...technoparkCheckExperience(true, check.actor) });
   } else {
     saveTechnopark({ ...mission, note: tries >= 3
       ? "Защёлку больше не вскрыть отмычкой. Остаётся выломать дверь. Страж уже услышал шум."
@@ -2544,15 +2968,17 @@ function recruitTechnoparkGuard(mission) {
   if (mission.guardJoins != null) return;
   const check = technoparkSkillCheck("speech", 12);
   saveTechnopark({ ...mission, guardJoins: check.success,
-    checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success)] },
-    technoparkCheckExperience(check.success));
+    checks: [...(mission.checks ?? []), check.text + technoparkExperienceNote(check.success, check.actor)] },
+    technoparkCheckExperience(check.success, check.actor));
 }
 
 function treatTechnoparkGuard(mission) {
   if (profile.campaign.technopark !== mission || mission.stage !== "rescue" || mission.medicalSuccess != null) return;
   const medical = technoparkSkillCheck("medicine", 10);
   saveTechnopark({ ...mission, medicalSuccess: medical.success, medicalCheck: medical.text,
-    checks: [...(mission.checks ?? []), medical.text] });
+    medicalActor: expeditionMemberKey(profile.campaign, medical.actor),
+    checks: [...(mission.checks ?? []), medical.text + technoparkExperienceNote(medical.success, medical.actor)] },
+    technoparkCheckExperience(medical.success, medical.actor));
 }
 
 function technoparkExperienceModifiers(hero) {
@@ -2566,35 +2992,74 @@ function technoparkExperienceAmount(hero, base) {
   return Math.max(1, Math.round(base * (100 - penalty) * (100 + bonus) / 10000));
 }
 
-function technoparkSubmissionExperience(hero, mission) {
+function expeditionMemberKey(campaign, member) {
+  return member === campaign.hero ? "main" : member.id ?? member.name;
+}
+
+function expeditionBattleMembers(mission) {
+  return (mission?.units ?? []).filter(unit => unit.hero || unit.controlled)
+    .map(unit => unit.hero ? "main" : unit.memberId ?? unit.name);
+}
+
+function technoparkMissionMembers(campaign, mission) {
+  const battle = expeditionBattleMembers(mission);
+  return mission?.participants ?? (battle.length ? battle : [expeditionMemberKey(campaign, campaign.hero)]);
+}
+
+function expeditionExperienceShares(campaign, participants, base) {
+  const included = new Set(participants);
+  const members = [campaign.hero, ...(campaign.companions ?? [])]
+    .filter(member => !member.dead && included.has(expeditionMemberKey(campaign, member)));
+  if (!base || !members.length) return [];
+  return members.map((member, index) => {
+    const share = Math.floor(base / members.length) + Number(index < base % members.length);
+    return { member: expeditionMemberKey(campaign, member), name: member.name, xp: technoparkExperienceAmount(member, share) };
+  }).filter(award => award.xp > 0);
+}
+
+function applyExpeditionExperience(campaign, awards) {
+  function credit(member) {
+    const key = expeditionMemberKey(campaign, member);
+    const xp = awards.reduce((total, award) => total + (award.member === key ? award.xp : 0), 0);
+    return xp ? { ...member, experience: (member.experience ?? 0) + xp } : member;
+  }
+  return { hero: credit(campaign.hero), companions: (campaign.companions ?? []).map(credit) };
+}
+
+function technoparkSubmissionExperience(campaign, mission) {
   return {
-    mission: technoparkExperienceAmount(hero, 80),
-    medicine: technoparkExperienceAmount(hero, mission.medicalSuccess ? 10 : 0)
+    mission: expeditionExperienceShares(campaign, technoparkMissionMembers(campaign, mission), 80),
+    medicine: expeditionExperienceShares(campaign, [mission.medicalActor ?? "main"], mission.medicalSuccess ? 10 : 0)
   };
 }
 
 function renderTechnoparkExperienceSummary(mission) {
-  const { hero } = profile.campaign;
+  const { campaign } = profile;
   const checks = (mission.checks ?? []).flatMap(text => {
     const match = /^(.*?)\s*\+(\d+) опыта\./.exec(text);
     return match ? [{ title: match[1].trim(), xp: Number(match[2]) }] : [];
   });
-  const earned = checks.reduce((sum, check) => sum + check.xp, 0);
-  const due = technoparkSubmissionExperience(hero, mission);
+  const battles = (mission.battleExperience ?? []).flatMap(battle =>
+    battle.awards.map(award => ({ title: (battle.kind === "rats" ? "Бой с крысами" : "Бой со Стражем") + " · " + award.name, xp: award.xp })));
+  const earned = [...checks, ...battles].reduce((sum, check) => sum + check.xp, 0);
+  const due = technoparkSubmissionExperience(campaign, mission);
+  const pending = [...due.medicine, ...due.mission].reduce((sum, award) => sum + award.xp, 0);
   const row = (title, xp) => [title, "+" + xp + " опыта"];
   renderList("technopark-experience-lines", [
-    ...checks.map(check => row(check.title, check.xp)),
-    ...(mission.medicalSuccess ? [row("Первая помощь · Медицина", due.medicine)] : []),
-    row("Выполнение задания", due.mission)
+    ...[...checks, ...battles].map(check => row(check.title, check.xp)),
+    ...due.medicine.map(award => row("Первая помощь · " + award.name, award.xp)),
+    ...due.mission.map(award => row("Выполнение задания · " + award.name, award.xp))
   ]);
-  const { penalty, bonus } = technoparkExperienceModifiers(hero);
-  const modifiers = [];
-  if (penalty) modifiers.push("−" + penalty + "% за национальность");
-  if (bonus) modifiers.push("+" + bonus + "% к получаемому опыту");
+  const members = new Set(technoparkMissionMembers(campaign, mission));
+  const modifiers = stationRoster().filter(hero => members.has(expeditionMemberKey(campaign, hero))).flatMap(hero => {
+    const { penalty, bonus } = technoparkExperienceModifiers(hero);
+    return [penalty ? hero.name + " −" + penalty + "% за национальность" : "",
+      bonus ? hero.name + " +" + bonus + "% к получаемому опыту" : ""].filter(Boolean);
+  });
   get("technopark-experience-modifiers").hidden = !modifiers.length;
   get("technopark-experience-modifiers").textContent = "Модификаторы опыта: " + modifiers.join(", ");
   get("technopark-experience-total").textContent = "Уже начислено: " + earned +
-    " · при сдаче: +" + (due.mission + due.medicine) + " · всего за вылазку: " + (earned + due.mission + due.medicine);
+    " · при сдаче: +" + pending + " · всего за вылазку: " + (earned + pending);
 }
 
 function completedMissionCount(campaign) {
@@ -2657,16 +3122,18 @@ function collectTechnoparkReward() {
   const { campaign } = profile;
   const mission = campaign.technopark;
   if (mission?.stage !== "debrief") return;
-  const due = technoparkSubmissionExperience(campaign.hero, mission);
-  const hero = { ...campaign.hero, currentHealth: Math.min(campaign.hero.health ?? 120, mission.hp ?? heroCurrentHealth(campaign.hero)),
-    experience: (campaign.hero.experience ?? 0) + due.mission + due.medicine,
+  const due = technoparkSubmissionExperience(campaign, mission);
+  const awards = [...due.mission, ...due.medicine];
+  const credited = applyExpeditionExperience(campaign, awards);
+  const hero = { ...credited.hero, currentHealth: Math.min(campaign.hero.health ?? 120, mission.hp ?? heroCurrentHealth(campaign.hero)),
     resources: { ...campaign.hero.resources, money: (campaign.hero.resources?.money ?? 0) + technoparkMoneyReward(campaign.hero) } };
   const participants = new Set((mission.units ?? []).filter(unit => unit.controlled && unit.memberId).map(unit => unit.memberId));
-  const companions = campaign.companions ?? [];
+  const companions = credited.companions;
   const progress = hunterWeaponProgress(campaign, hero, companions.filter(member => participants.has(member.id)));
   const progressed = new Map(progress.companions.map(member => [member.id, member]));
-  saveTechnopark({ ...mission, stage: "complete", moneyAward: technoparkMoneyReward(campaign.hero) }, {
+  saveTechnopark({ ...mission, stage: "complete", moneyAward: technoparkMoneyReward(campaign.hero), submissionExperience: awards }, {
     ...progress, companions: companions.map(member => progressed.get(member.id) ?? member), stationLife: null, calendar: campaignCalendar(campaign),
+    stationLifePreferences: campaign.stationLifePreferences ?? stationLifePreferences(campaign.stationLife),
     pendingFamilyAid: hero.rpgOrigin && hero.nationality === "jewish_family" &&
       (mission.lowestHealth ?? 0) * 3 >= technoparkMaxHealth() * 2 ? 1700 + 300 * (hero.level ?? 1) : 0,
     guest: mission.guestParticipates ? null : campaign.guest,
@@ -2701,6 +3168,7 @@ function searchTechnoparkLoot(flag) {
   const canGather = ["rat-aftermath", "guard-aftermath"].includes(mission.stage);
   if (canGather) {
     reward.items.push(...technoparkSurvivalLoot(mission.stage, mission.units ?? [], survivor?.skill ?? 0));
+    reward.items.push(...Object.entries(mission.recoverableThrows ?? {}).map(([item, qty]) => ({ item, qty })));
   }
   reward.money = technoparkMoneyReward(hero, reward.money);
   const inventory = { ...sharedCampaignInventory() };
@@ -2794,16 +3262,15 @@ function openTechnopark() {
     case "anomaly": {
       art.src = "technopark-anomaly.jpg";
       text = "В техническом проходе вспыхивают электрические дуги. У стены свисает кабель, чуть дальше видна ниша.";
-      const hero = profile.campaign.hero;
-      const canRun = technoparkCanRunFromAnomaly(hero);
+      const canRun = technoparkCanRunFromAnomaly(technoparkSkillActor("athletics"));
       if (canRun) add(technoparkSkillAction("Отбежать · Атлетика 13", "athletics"), () => resolveTechnoparkAnomaly("athletics"));
       else text += " В этой броне не успеть отбежать.";
       add(technoparkSkillAction("Забиться в нишу · Скрытность 13", "stealth"), () => resolveTechnoparkAnomaly("stealth"));
-      const skill = technoparkAnomalySkill(hero);
+      const skill = technoparkAnomalySkill();
       const skillTitle = skill === "engineering" ? "Инженерия" : "Наука";
       add(technoparkSkillAction("Заземлить аномалию · " + skillTitle + " 14", skill), () => resolveTechnoparkAnomaly("ground"));
       for (const tool of stationToolOptions("repair").slice(0, 1)) {
-        add("Заземлить с ремонтным набором · Инженерия 14 · " + tool.toolCharges + " зар.",
+        add(technoparkSkillAction("Заземлить с ремонтным набором · Инженерия 14 · " + tool.toolCharges + " зар.", "engineering"),
           () => resolveTechnoparkAnomaly("ground", tool.id));
       }
       add("Пережить разряд · спасбросок Ловкости 12", () => resolveTechnoparkAnomaly("save"));
@@ -2990,7 +3457,24 @@ function technoparkMaxHealth() {
 function technoparkSupplyCount(id, combat = false) {
   const hero=combat?technoparkActor():profile.campaign.hero;
   const quick = (hero.quickEquipment?.slots ?? []).filter(item => item === id).length;
+  if (isQuickThrowingKnife(id)) return !combat || quick ? sharedCampaignInventory()[id] ?? 0 : 0;
   return (combat ? 0 : (sharedCampaignInventory()[id] ?? 0)) + quick;
+}
+
+function refillQuickGrenades(hero, inventory) {
+  const equipment = hero.quickEquipment;
+  if (hero.dead || !equipment?.grenadeRefills) return hero;
+  const slots = [...(equipment.slots ?? [])];
+  const grenadeRefills = { ...equipment.grenadeRefills };
+  let filled = false;
+  for (const [index, id] of Object.entries(grenadeRefills)) {
+    if (Number(index) >= slots.length || slots[index] || !isQuickGrenade(id) || !(inventory[id] > 0)) continue;
+    slots[index] = id;
+    if (--inventory[id] === 0) delete inventory[id];
+    delete grenadeRefills[index];
+    filled = true;
+  }
+  return filled ? { ...hero, quickEquipment: { ...equipment, slots, grenadeRefills } } : hero;
 }
 
 function consumeTechnoparkSupply(id, combat = false) {
@@ -3007,7 +3491,9 @@ function consumeTechnoparkSupply(id, combat = false) {
   const index = slots.indexOf(id);
   if (index < 0) return null;
   slots[index] = remainder;
-  return { inventory, hero: { ...hero, quickEquipment: { ...hero.quickEquipment, slots } } };
+  const grenadeRefills = combat && isQuickGrenade(id)
+    ? { ...hero.quickEquipment?.grenadeRefills, [index]: id } : hero.quickEquipment?.grenadeRefills;
+  return { inventory, hero: { ...hero, quickEquipment: { ...hero.quickEquipment, slots, grenadeRefills } } };
 }
 
 function healOnStation(id) {
@@ -3077,7 +3563,15 @@ function technoparkWeapons() {
 
 function reloadTechnoparkWeapon(item, ammo) {
   const {technopark:mission}=profile.campaign;const hero=technoparkActor();
-  if (mission.stage !== "battle" || mission.acted || !item.loading.types.includes(ammo)) return;
+  if (mission.stage !== "battle" || mission.painPending || technoparkAnimating || !item.loading.types.includes(ammo)) return;
+  const next = { ...mission, attack: null };
+  if (item.loading.usesMovement) {
+    if (!reserveMovement(next, "reload")) return;
+  } else {
+    if (mission.acted) return;
+    if (item.loading.fullTurn && !reserveMovement(next, "reload")) return;
+    next.acted = true;
+  }
   const loaded = hero.loadedWeapons?.[item.slot];
   const inventory = { ...sharedCampaignInventory() };
   const existing = loaded?.ammo === ammo ? loaded.rounds : 0;
@@ -3089,7 +3583,7 @@ function reloadTechnoparkWeapon(item, ammo) {
   inventory[ammo] -= count;
   if (!inventory[ammo]) delete inventory[ammo];
   const chosen = stationItem(ammo);
-  saveTechnopark({ ...mission, acted: true, attack: null,
+  saveTechnopark({ ...next,
     aimTarget: chosen.bodyOnly ? "body" : mission.aimTarget,
     combatNote: "Заряжено: " + chosen.title + " ×" + count + "." }, {
     inventory, hero: { ...hero, loadedWeapons: { ...hero.loadedWeapons, [item.slot]: { ammo, rounds: existing + count } } }
@@ -3120,13 +3614,17 @@ async function playTechnoparkEnemyFrames(mission, frames) {
   try {
     for (const frame of frames) {
       if (activeScreen !== "technopark") break;
-      renderTechnoparkHex({ ...mission, units: frame.units, activeUnit: frame.actor,
+      renderTechnoparkHex({ ...mission,fireZones:frame.blast?.newFireId?(mission.fireZones??[]).filter(fire=>fire.id!==frame.blast.newFireId):mission.fireZones, units: frame.units, activeUnit: frame.actor,
         combatNote: frame.note ?? "",runActor:frame.runActor });
-      if(frame.recovery){const arena=get("technopark-grid"),unit=frame.units[frame.recovery.target];technoparkFeedback(arena,unit,frame.recovery.target,{kind:"heal",damage:frame.recovery.amount});await delay(1500);}
+      if(frame.fireDamage){const arena=get('technopark-grid');for(const result of frame.fireDamage)technoparkFeedback(arena,frame.units[result.target],result.target,{...result,kind:'blast',bigExplosion:result.color==='red'});await delay(1500);}
+      else if(frame.recovery){const arena=get("technopark-grid"),unit=frame.units[frame.recovery.target];technoparkFeedback(arena,unit,frame.recovery.target,{kind:"heal",damage:frame.recovery.amount});await delay(1500);}
       else if (frame.blast) {
         const arena = get("technopark-grid");
         const [x, y] = technoparkCellCenter(frame.blast.q, frame.blast.r);
-        const [sx,sy]=technoparkCellCenter(frame.blast.source?.q??frame.units[frame.actor].q,frame.blast.source?.r??frame.units[frame.actor].r),arc=document.createElementNS(arena.namespaceURI,'path');arc.setAttribute('d',frame.blast.isFlame?'M '+sx+' '+(sy-20)+' L '+x+' '+y:'M '+sx+' '+(sy-20)+' Q '+((sx+x)/2)+' '+(Math.min(sy,y)-65)+' '+x+' '+y);arc.setAttribute('class','hex-grenade-arc');if(frame.blast.isFlame)arc.style.stroke='#ffb753';arena.append(arc);await delay(frame.blast.isFlame?300:650);arc.remove();
+        const [ax,ay]=technoparkCellCenter(frame.blast.scatter?.aim.q??frame.blast.q,frame.blast.scatter?.aim.r??frame.blast.r);
+        const [sx,sy]=technoparkCellCenter(frame.blast.source?.q??frame.units[frame.actor].q,frame.blast.source?.r??frame.units[frame.actor].r),arc=document.createElementNS(arena.namespaceURI,'path');arc.setAttribute('d',frame.blast.isFlame?'M '+sx+' '+(sy-20)+' L '+x+' '+y:'M '+sx+' '+(sy-20)+' Q '+((sx+ax)/2)+' '+(Math.min(sy,ay)-65)+' '+ax+' '+ay);arc.setAttribute('class','hex-grenade-arc');if(frame.blast.isFlame)arc.style.stroke='#ffb753';arena.append(arc);const drop=frame.blast.isFlame?null:technoparkGrenadeDot(arena,arc.getAttribute('d'),reduced?40:650);await delay(frame.blast.isFlame?300:650);drop?.();arc.remove();
+        if(frame.blast.scatter?.path.length){const bounce=document.createElementNS(arena.namespaceURI,'path');bounce.setAttribute('d','M '+ax+' '+ay+' Q '+((ax+x)/2)+' '+(Math.min(ay,y)-15)+' '+x+' '+y);bounce.setAttribute('class','hex-grenade-arc');bounce.style.stroke='#ffd36b';arena.append(bounce);const drop=technoparkGrenadeDot(arena,bounce.getAttribute('d'),reduced?40:400);await delay(400);drop();bounce.remove();}
+        if(frame.blast.newFireId)renderTechnoparkHex({...mission,units:frame.units,activeUnit:frame.actor,combatNote:frame.note??''});
         const flash=document.createElementNS(arena.namespaceURI,'rect');flash.setAttribute('x','0');flash.setAttribute('y','0');flash.setAttribute('width','322');flash.setAttribute('height','400');flash.setAttribute('class','hex-scene-blast');arena.append(flash);setTimeout(()=>flash.remove(),450);
         for(const result of frame.blast.results??[])technoparkFeedback(arena,frame.units[result.target],result.target,{...result,kind:'blast',bigExplosion:frame.blast.bigExplosion});
         const ring = document.createElementNS(arena.namespaceURI, "ellipse");
@@ -3148,6 +3646,21 @@ async function playTechnoparkEnemyFrames(mission, frames) {
         popup.textContent = frame.pain.title;
         arena.append(popup);
         await delay(700);
+      } else if (frame.reactionShot) {
+        const arena = get("technopark-grid");
+        const { target, hit } = frame.reactionShot;
+        const victim = frame.units[target];
+        const shooter = frame.units[frame.actor];
+        const [x, y] = technoparkCellCenter(shooter.q, shooter.r);
+        const [tx, ty] = technoparkCellCenter(victim.q, victim.r);
+        const line = document.createElementNS(arena.namespaceURI, "line");
+        for (const [name, value] of Object.entries({ x1: x, y1: y - 18, x2: tx, y2: ty - 10 })) line.setAttribute(name, value);
+        line.setAttribute("class", hit ? "hex-shot-hit" : "hex-shot-miss");
+        arena.append(line);
+        technoparkFeedback(arena, victim, target, frame.reactionShot);
+        await delay(120);
+        line.remove();
+        await delay(330);
       } else if (frame.attack) {
         const { target, hit } = frame.attack;
         const actor = frame.units[frame.actor];
@@ -3210,8 +3723,22 @@ function technoparkFighterSprite(unit, mission) {
   return technoparkFighterArt[gender][tier];
 }
 
+function heavyAreaCells(source, target, cone) {
+  if (!cone) return StationHexRules.hexLine(source, target);
+  const directions = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+  const [a,b] = [0,1,2,3,4,5].map(i => [directions[i], directions[(i+1)%6]])
+    .sort((x,y) => score(y) - score(x))[0];
+  function score([u,v]) {
+    const q = u[0]+v[0], r = u[1]+v[1];
+    return 2*q*(target.q-source.q)+2*r*(target.r-source.r)+q*(target.r-source.r)+r*(target.q-source.q);
+  }
+  return [0,1,2].flatMap(row => Array.from({length:row+1}, (_,i) =>
+    ({q:target.q+i*a[0]+(row-i)*b[0],r:target.r+i*a[1]+(row-i)*b[1]})));
+}
+
 function renderTechnoparkHex(mission) {
   configureRpgHexArena(mission);
+  observeTechnoparkDeaths(mission);
   const outerArena=get('technopark-grid');let arena=outerArena.querySelector('#rpg-hex-scene');
   if(!arena){arena=document.createElementNS(outerArena.namespaceURI,'g');arena.id='rpg-hex-scene';outerArena.replaceChildren(arena);}technoparkEffects(outerArena);
   const hero=mission.units[technoparkPlayerIndex(mission)];
@@ -3230,6 +3757,8 @@ function renderTechnoparkHex(mission) {
     return chip;
   }));
   const svg = name => document.createElementNS("http://www.w3.org/2000/svg", name);
+  const unitLabels = svg("g");
+  unitLabels.setAttribute("pointer-events", "none");
   const background = svg("image");
   background.setAttribute("href", mission.kind === "rats" ? "technopark-arena-dry.webp" : "technopark-arena-wet.webp");
   background.setAttribute("x", "0");
@@ -3248,10 +3777,12 @@ function renderTechnoparkHex(mission) {
       return [x + (300/W)/Math.sqrt(3) * Math.cos(angle), y + (300/W)*.44 * Math.sin(angle)].join(",");
     }).join(" "));
     const unit = mission.units.find(entry => entry.hp > 0 && entry.q === q && entry.r === r);
-    const preview=mission.grenadeTarget&&StationHexRules.blastCells(mission.attack?.slice(8),mission.units[technoparkPlayerIndex(mission)],mission.grenadeTarget).some(point=>point.q===q&&point.r===r);
-    if(preview)cell.style.fill='#d77946aa';
-    cell.setAttribute("class", unit?.hero || unit?.ally ? "hex-hero" : unit ? "hex-enemy" : "hex-ground");
+    const preview=Boolean(mission.flameTarget&&heavyAreaCells(hero,mission.flameTarget,technoparkWeapons().find(item=>item.slot===mission.attack)?.hex.cone).some(point=>point.q===q&&point.r===r)||mission.grenadeTarget&&StationHexRules.blastCells(stationItem(mission.attack?.slice(8))?.baseId??stationItem(mission.attack?.slice(8))?.id??mission.attack?.slice(8),mission.units[technoparkPlayerIndex(mission)],mission.grenadeTarget).some(point=>point.q===q&&point.r===r));
+    if(HexFireZones.at(mission,{q,r})){cell.style.fill='#d32927aa';cell.classList.add('hex-burning-cell');}
+    if(preview){cell.style.fill='#d77946aa';cell.style.animation='none';}
+    cell.classList.add(unit?.hero || unit?.ally || unit?.controlled ? "hex-hero" : unit ? "hex-enemy" : "hex-ground");
     const obstacle=mission.obstacles?.find(point=>point.q===q&&point.r===r);if(obstacle){cell.style.fill='#4d5342';cell.style.stroke='#a69d76';}else cell.onclick=()=>technoparkHexAction(q,r);
+    if(HexFireZones.at(mission,{q,r})&&!preview)cell.style.fill='#d32927cc';
     arena.append(cell);
     if(obstacle){const art=svg('path');art.setAttribute('d','M '+(x-8)+' '+(y-3)+' l 8 -6 9 5 -8 6 Z m -8 -5 v -10 l 8 6 v 10 m 0 -10 9 -6 v 10 l -9 6');art.setAttribute('fill',obstacle.kind==='bags'?'#9a9677':'#74684e');art.setAttribute('stroke','#292e24');art.setAttribute('stroke-width','.7');art.setAttribute('pointer-events','none');arena.append(art);}
     if (unit) {
@@ -3276,23 +3807,41 @@ function renderTechnoparkHex(mission) {
       const facing = unit.facing ?? 1;
       if (legacyFighter ? facing === 1 : facing === -1) sprite.setAttribute("transform", "translate(" + 2*x + " 0) scale(-1 1)");
       if(preview&&friendly)spriteGroup.classList.add("hex-grenade-danger");
+      if(HexFireZones.burning(mission,index))spriteGroup.classList.add('hex-burning-unit');
       spriteGroup.append(sprite);
+      const member = unit.hero ? profile.campaign.hero :
+        (profile.campaign.companions ?? []).find(hero => hero.id === unit.memberId);
+      const max = unit.hero ? technoparkMaxHealth() : member?.health ??
+        (unit.guest ? profile.campaign.guest?.health ?? 120 : unit.ally ? 140 : technoparkEnemyProfiles[mission.kind]?.hp ?? unit.hp);
+      const barY = Math.max(2, y - (small ? 20 : 49));
+      for (const [width, fill] of [[22, "#141b15"], [22 * Math.min(1, unit.hp / Math.max(1, max)), friendly ? "#a9d784" : "#ed8273"]]) {
+        const bar = svg("rect");
+        bar.setAttribute("x", x - 11);
+        bar.setAttribute("y", barY);
+        bar.setAttribute("width", width);
+        bar.setAttribute("height", "2.5");
+        bar.setAttribute("fill", fill);
+        unitLabels.append(bar);
+      }
       arena.append(spriteGroup);
       const label = svg("text");
       label.setAttribute("x", x);
       label.setAttribute("y", y + 14);
-      label.textContent = unit.hero ? "Ты" : unit.name;
-      arena.append(label);
+      label.setAttribute("pointer-events", "none");
+      label.textContent=(unit.hero?'Ты':unit.name)+(friendly ? " · " + unit.hp + "/" + max + " НР" : "")+
+        (HexFireZones.burning(mission,index)?' · Горит':'');
+      unitLabels.append(label);
       if (mission.runActor === index) {
         const popup = svg("text");
         popup.setAttribute("class", "hex-run-popup");
         popup.setAttribute("x", x);
         popup.setAttribute("y", y - (mission.kind === "rats" ? 22 : 49));
         popup.textContent = "бег";
-        arena.append(popup);
+        unitLabels.append(popup);
       }
     }
   }
+  arena.append(unitLabels);
   get("technopark-combat-log").textContent = "Раунд " + (mission.round ?? 1) + " · НР: " + hero.hp + " · шагов: " + mission.steps + "/" + ((mission.moveBudget ?? heroHexMovement(profile.campaign.hero)) +
       (mission.movementChoice === "run" ? technoparkRunSteps : 0)) +
     " · " + enemies.filter(enemy => enemy.hp > 0).map(enemy => enemy.name + " " + enemy.hp + " НР").join(" · ") +
@@ -3450,7 +3999,7 @@ function takeTechnoparkDefensiveStance(mission, spendAgility = false) {
   const hero = technoparkActor(mission);
   const index = technoparkPlayerIndex(mission);
   const unit = mission.units[index];
-  if (!unit?.hp || unit.defensiveStance || !hasSharedPassive(hero, "dodge1")) return;
+  if (!unit?.hp || unit.defensiveStance || !(hasSharedPassive(hero, "dodge1") || hasSharedPassive(hero, "dodge9"))) return;
   const next = { ...mission, attack: null };
   let changes = {};
   if (spendAgility) {
@@ -3532,7 +4081,7 @@ function renderTechnoparkControls(mission, actions) {
   settings.className = "hex-control-settings";
   const buttons = document.createElement("div");
   buttons.className = "hex-control-buttons";
-  const change = patch => saveTechnopark({ ...mission, ...patch,grenadeTarget:patch.attack!==undefined?null:mission.grenadeTarget });
+  const change = patch => saveTechnopark({ ...mission, ...patch,grenadeTarget:patch.attack!==undefined||patch.weaponSlot!==undefined?null:mission.grenadeTarget,flameTarget:patch.attack!==undefined||patch.weaponSlot!==undefined?null:mission.flameTarget });
   const button = (label, callback, disabled, active = false) => {
     const control = rosterButton(label, callback, disabled);
     if (active) control.setAttribute("aria-pressed", "true");
@@ -3624,22 +4173,68 @@ function renderTechnoparkControls(mission, actions) {
       stock[id] > 0 && (id !== load?.ammo || (load.rounds ?? 0) < weapon.loading.capacity));
     const fallback = load?.ammo ?? weapon.loading.types[0];
     const defaultAmmo = available.includes(fallback) ? fallback : available[0];
+    const reloadUnavailable = weapon.loading.usesMovement
+      ? !RpgHexTurns.hasWholeMove(technoparkTurnState(mission)) : mission.acted ||
+        (weapon.loading.fullTurn && !RpgHexTurns.hasWholeMove(technoparkTurnState(mission)));
     const ammoSelect = available.length > 1 ? choice("Тип для перезарядки",
       available.map(id => [id, stationItem(id).title + " · " + stock[id]]),
-      defaultAmmo, null, mission.acted) : null;
-    button("Перезарядить", () => reloadTechnoparkWeapon(weapon, ammoSelect?.value ?? defaultAmmo),
-      mission.acted || !available.length);
+      defaultAmmo, null, reloadUnavailable) : null;
+    const reloadTitle = weapon.loading.usesMovement
+      ? (weapon.loading.types.includes("bowArrows") ? "Зарядить стрелу" :
+        weapon.loading.capacity > 1 ? "Зарядить болты" : "Зарядить болт") + " — действие перемещения"
+      : weapon.loading.fullTurn ? "Перезарядить · полный ход" : "Перезарядить";
+    button(reloadTitle, () => reloadTechnoparkWeapon(weapon, ammoSelect?.value ?? defaultAmmo),
+      reloadUnavailable || !available.length);
   }
   const aim = { resources:technoparkTurnState(mission), steps: mission.steps, moveBudget: mission.moveBudget, movementChoice: mission.movementChoice };
   const fullMovement = reserveMovement(aim, "aim");
+  const throwingStock = sharedCampaignInventory();
+  for (const item of shopCatalog.throwing.filter(entry => entry.throwingAttack && throwingStock[entry.id] > 0 &&
+    (!isQuickThrowingKnife(entry.id) || technoparkSupplyCount(entry.id, true) > 0))) {
+    const attack = item.throwingAttack;
+    const mode = "throw-weapon:" + item.id;
+    const quick = isQuickThrowingKnife(item.id);
+    const throwButton = button("Бросить · " + item.title + " ×" + throwingStock[item.id] + (attack.usesMovement ? " · перемещение" : ""),
+      () => change({ attack: mode, ...(quick ? { pouchOpen: true } : {}) }),
+      attack.usesMovement ? !fullMovement : mission.acted, mission.attack === mode);
+    if (quick) throwButton.dataset.quickKnife = attack.usesMovement ? "move" : "main";
+    if (attack.closeAttack) {
+      const closeMode = "throw-melee:" + item.id;
+      const closeButton = button("Удар вплотную · " + item.title + " · перемещение",
+        () => change({ attack: closeMode, ...(quick ? { pouchOpen: true } : {}) }),
+        !fullMovement, mission.attack === closeMode);
+      if (quick) closeButton.dataset.quickKnife = "move";
+    }
+  }
   const accuracyRank = precisionRank(previous);
   if (accuracyRank) aim.aimBonus = accuracyRank >= 7 ? 25 : 20;
   button("Прицелиться", () => change(aim), !fullMovement);
+  if (hasAnyPerk(previous, "assault-19", "saboteur-20") && weapon.loading && !weapon.hex.flame && !weapon.hex.cone) {
+    const shooter = mission.units[technoparkPlayerIndex(mission)];
+    button("Ответный огонь · основное действие", () => {
+      if (profile.campaign.technopark !== mission || mission.acted || mission.painPending || !load?.rounds) return;
+      const next = { ...mission, acted: true, attack: null };
+      next.units = mission.units.map(unit => unit === shooter ? { ...unit, reactionFire: { slot: weapon.slot, shots: 2 } } : unit);
+      next.combatNote = "Ответный огонь подготовлен до следующего хода.";
+      saveTechnopark(next);
+    }, !load?.rounds || mission.acted, Boolean(shooter.reactionFire));
+  }
+  const activeBandit = mission.units[technoparkPlayerIndex(mission)];
+  if (hasAnyPerk(previous, "bandit-1")) button("Провокация · за перемещение",
+    () => change({ attack: "bandit-taunt" }), !fullMovement, mission.attack === "bandit-taunt");
+  if (hasAnyPerk(previous, "bandit-5")) button("Конкретно попал · отметить цель",
+    () => change({ attack: "bandit-mark" }), activeBandit.banditMark != null, mission.attack === "bandit-mark");
+  if (hasAnyPerk(previous, "bandit-7")) button("Бывалый · 1 Сила", () => {
+    if (profile.campaign.technopark !== mission || activeBandit.banditGuard || !treatmentStrength(previous)) return;
+    const units = mission.units.map(unit => unit === activeBandit ? { ...unit, banditGuard: "ready" } : unit);
+    saveTechnopark({ ...mission, units, combatNote: "Бывалый · защита до следующего хода." },
+      { hero: spendTreatmentStrength(previous) });
+  }, Boolean(activeBandit.banditGuard) || !treatmentStrength(previous));
   if (accuracyRank) {
     button("Точность · 1 Ловкость", () => takeTechnoparkPrecision(mission),
       !painAttributeAvailable(previous, "agility") || Boolean(mission.units[technoparkPlayerIndex(mission)].precisionBonus));
   }
-  if (hasSharedPassive(previous, "dodge1")) {
+  if (hasSharedPassive(previous, "dodge1") || hasSharedPassive(previous, "dodge9")) {
     const standing = mission.units[technoparkPlayerIndex(mission)]?.defensiveStance ?? 0;
     const bonus = hasSharedPassive(previous, "dodge9") ? 20 : 15;
     button("Защитная стойка · +" + bonus + " п.п.", () => takeTechnoparkDefensiveStance(mission),
@@ -3680,6 +4275,7 @@ function renderTechnoparkControls(mission, actions) {
 
   const consumables = document.createElement("div");
   consumables.className = "hex-control-buttons";
+  for (const control of buttons.querySelectorAll("[data-quick-knife]")) consumables.append(control);
   const grenades = [...shopCatalog.grenades, stationItem("smokeGrenade")].filter(item => item && technoparkSupplyCount(item.id, true) > 0);
   const meds = [...new Set(previous.quickEquipment?.slots ?? [])].map(stationItem).filter(item => item &&
     (technoparkMedicines[item.id] || item.medicineCharges) && technoparkSupplyCount(item.id, true) > 0);
@@ -3718,14 +4314,15 @@ function renderTechnoparkControls(mission, actions) {
   addTechnoparkEnduranceButton(mission, consumables);
   const resources=technoparkTurnState(mission),lamps=document.createElement('div');lamps.className='rpg-action-lights';const owner=document.createElement('strong');owner.textContent=previous.name;lamps.append(owner);
   for(let i=0;i<resources.mainTotal;i++){const light=document.createElement('span');light.className='rpg-lamp main'+(i<resources.main?' lit':'');light.title='Основное действие';lamps.append(light);}
-  for(let i=0;i<Math.max(resources.moveTotal,resources.moves.length);i++){const light=document.createElement('span');light.className='rpg-lamp move'+(i<resources.moves.length?' lit':'');light.title='Перемещение'+(resources.moves[i]?' · '+resources.moves[i].left+' кл.':' · потрачено');lamps.append(light);}
+  for(let i=0;i<Math.max(resources.moveTotal,resources.moves.length);i++){const light=document.createElement('span');light.className='rpg-lamp move'+(i<resources.moves.length?' lit':'')+(resources.moves[i]&&!resources.moves[i].fresh?' partial':'');light.title='Перемещение'+(resources.moves[i]?' · '+resources.moves[i].left+' кл.'+(!resources.moves[i].fresh?' · только шаги':' · целое'):' · потрачено');lamps.append(light);}
   const grid=get('technopark-hex');grid.querySelector('.rpg-action-lights')?.remove();get('technopark-grid').closest('.technopark-arena-frame').after(lamps);
   const row=()=>{const el=document.createElement('div');el.className='hex-control-buttons';return el;};const weaponsRow=row(),attackRow=row(),movementRow=row(),extraRow=row();
   for(const label of [...settings.children]){if(['Оружие','Режим'].includes(label.dataset.hexSetting))weaponsRow.append(label);else attackRow.append(label);}
   for(const b of [...buttons.children]){const title=b.dataset.hexAction??'';if(/Дополнительн|Усилие спортсмена|Финт|Стойка · 1 Ловкость|Рывок|Точность · 1 Ловкость/.test(title))extraRow.append(b);else if(/Перемещение|Прицелиться|Удар ножом|Очередь за перемещение|Пистолет за перемещение|Два пистолета · перемещение|Перезарядить оба · перемещение|Защитная стойка/.test(title)){b.classList.add('hex-cost-move');movementRow.append(b);}else{b.classList.add(/Серия из двух пистолетов|Перезарядить оба · полный ход|Подготовить снайперский/.test(title)?'hex-cost-full':/Бег/.test(title)?'hex-cost-main':/Выстрел|Атака/.test(title)&&((weapon.hex.flame&&heavyWeaponPerkRank(previous,weapon)<9)||(mission.fireMode==='burst'&&burstUsesFullTurn({resources},technoparkBurstRules(weapon))))?'hex-cost-full':'hex-cost-main');attackRow.append(b);}}
   const pouch=document.createElement('details');pouch.open=Boolean(mission.pouchOpen);const pouchTitle=document.createElement('summary');pouchTitle.textContent='Действия с разгрузки';pouch.append(pouchTitle,consumables);pouch.ontoggle=()=>{mission.pouchOpen=pouch.open;};
-  for(const b of consumables.querySelectorAll('button'))if(!b.textContent.startsWith('Живучий'))b.classList.add(b.textContent.startsWith('Лечение')?'hex-cost-full':b.textContent.includes('водку')?'hex-cost-move':'hex-cost-main');
+  for(const b of consumables.querySelectorAll('button'))if(!b.textContent.startsWith('Живучий'))b.classList.add(b.textContent.startsWith('Лечение')?'hex-cost-full':b.textContent.includes('водку')||b.dataset.quickKnife==='move'?'hex-cost-move':'hex-cost-main');
   if(mission.attack?.startsWith('grenade:')){pouch.open=true;const confirm=rosterButton('Подтвердить бросок',()=>{if(profile.campaign.technopark===mission&&mission.grenadeTarget)technoparkHexAction(mission.grenadeTarget.q,mission.grenadeTarget.r,true);},!mission.grenadeTarget||mission.acted);confirm.classList.add('hex-cost-main');consumables.append(confirm);}
+  if((weapon.hex.flame||weapon.hex.cone)&&mission.attack===weapon.slot){const confirm=rosterButton('Подтвердить огонь',()=>{if(profile.campaign.technopark===mission&&mission.flameTarget)technoparkHexAction(mission.flameTarget.q,mission.flameTarget.r,false,true);},!mission.flameTarget||mission.acted);confirm.classList.add(heavyWeaponPerkRank(previous,weapon)>=9?'hex-cost-main':'hex-cost-full');attackRow.append(confirm);}
   const extras=document.createElement('details');extras.open=Boolean(mission.extrasOpen);const extraTitle=document.createElement('summary');extraTitle.textContent='Дополнительные действия';extras.append(extraTitle,extraRow);extras.ontoggle=()=>{mission.extrasOpen=extras.open;};if(!extraRow.childNodes.length){const empty=document.createElement('small');empty.textContent='Нет доступных способностей';extraRow.append(empty);}
   actions.append(weaponsRow,attackRow,pouch,movementRow,extras);
   addTechnoparkAutoStimulator(mission, actions);
@@ -3874,6 +4471,8 @@ function firePairedTechnoparkPistols(mission, targets, mode) {
     let outcome = "промах";
     if (rollBetween(1, 100) <= chance) {
       const raw = rollBetween(item.hex.min, item.hex.max) + (rank7 ? 10 : 0) + (ammo?.damageBonus ?? 0) +
+        (banditDesperation(hero, actor.hp) ? 20 : 0) +
+        (actor.banditMark === mission.units.indexOf(target) ? 20 : 0) +
         ((hero.attributes?.strength ?? 0) + (mission.intoxication ?? 0)) * (item.hex.strengthMultiplier ?? 0);
       const armor = aimPart === "head" ? target.headArmor ?? 0 : target.armor ?? 0;
       const residual = item.hex.piercing ? raw : raw - armor;
@@ -3900,7 +4499,66 @@ function firePairedTechnoparkPistols(mission, targets, mode) {
   saveTechnopark(enemiesAlive ? mission : finishTechnoparkFight(mission), { hero: updatedHero });
 }
 
-function technoparkHexAction(q,r,confirmGrenade=false) {
+function recoverableProjectileShot(mission, id, chance, roll = rollBetween) {
+  const die = roll(1, 100);
+  const criticalFailure = die <= 5;
+  const hit = !criticalFailure && die > 100 - chance;
+  const lost = criticalFailure || (!hit && ["bowArrows", "crossbowBolts"].includes(id) && roll(1, 2) === 1);
+  if (!lost) {
+    mission.recoverableThrows ??= {};
+    mission.recoverableThrows[id] = (mission.recoverableThrows[id] ?? 0) + 1;
+  }
+  return { hit, criticalFailure };
+}
+
+function useTechnoparkThrowingWeapon(mission, target, item, close) {
+  const index = technoparkPlayerIndex(mission);
+  const unit = mission.units[index];
+  const actor = technoparkActor(mission);
+  const attack = item?.throwingAttack;
+  const stock = sharedCampaignInventory();
+  if (!target || !attack || !stock[item.id] || (close && !attack.closeAttack) ||
+      (isQuickThrowingKnife(item.id) && !actor.quickEquipment?.slots?.includes(item.id))) return;
+  const cells = distance(unit, target);
+  if (cells > (close ? 1 : attack.range)) return;
+  const blocked = technoparkBlocked(mission);
+  if (!close && StationHexRules.hexLine(unit, target).some(cell => blocked.has(key(cell.q, cell.r)))) return;
+  if (close || attack.usesMovement) {
+    if (!reserveMovement(mission, "throwing-weapon")) return;
+  } else {
+    if (mission.acted) return;
+    mission.acted = true;
+  }
+  const skill = actor.skills?.find(entry => entry.id === (close ? "melee" : "throwing"));
+  const rating = skill ? campaignSkillValue(actor, null, skill) : 0;
+  const evasion = (target.evasion ?? 35 + 7.5 * (target.agility ?? 0)) - (target.banditTaunt ? 20 : 0);
+  const chance = Math.max(0, Math.min(100, 100 - evasion + 5 * rating + heroSheetCombatStats(actor).accuracy +
+    banditGangsterBonus(actor) - (unit.armInjury ? 10 : 0) -
+    (close ? 0 : technoparkSmokePenalty(mission, unit, target))));
+  const result = close ? { hit: rollBetween(1, 100) <= chance } : recoverableProjectileShot(mission, item.id, chance);
+  const targetIndex = mission.units.indexOf(target);
+  const strength = effectiveHeroAttribute(actor, "strength");
+  const damage = result.hit ? Math.max(0, rollBetween(attack.min, attack.max) + 5 * strength +
+    (unit.banditMark === targetIndex ? 10 * strength : 0) +
+    (banditDesperation(actor, unit.hp) ? close ? 40 : 20 : 0) +
+    (hasAnyPerk(actor, "bandit-11-health") ? 20 : 0) - (target.armor ?? 0)) : 0;
+  const broken = close && rollBetween(1, 100) <= 30;
+  const inventory = { ...stock };
+  if ((!close || broken) && --inventory[item.id] === 0) delete inventory[item.id];
+  const outcome = result.hit ? String(damage) : "промах";
+  mission.attack = null;
+  mission.combatNote = item.title + " · " + chance + "% · " + outcome +
+    (result.criticalFailure ? " · критический провал, предмет потерян" : broken ? " · предмет сломался" : "");
+  const frame = { actor: index, units: structuredClone(mission.units), note: mission.combatNote };
+  const feedback = { target: targetIndex, hit: result.hit, damage, aimPart: "body" };
+  frame[close ? "attack" : "reactionShot"] = feedback;
+  mission.enemyFrames = [frame];
+  target.hp = Math.max(0, target.hp - damage);
+  const victory = !mission.units.some(enemy => !enemy.hero && !enemy.ally && !enemy.controlled && enemy.hp > 0);
+  saveTechnopark(victory ? finishTechnoparkFight(mission) : mission, { inventory });
+}
+
+function technoparkHexAction(q,r,confirmGrenade=false,confirmFlame=false) {
   if (profile.campaign.technopark?.units?.[technoparkPlayerIndex()]?.hp === 0) return;
   if (technoparkAnimating) return;
   const original = profile.campaign.technopark;
@@ -3910,6 +4568,28 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
   const hero = units[technoparkPlayerIndex(mission)];
   const enemies = units.filter(unit => !unit.hero && !unit.ally && !unit.controlled);
   const target = enemies.find(unit => unit.hp > 0 && unit.q === q && unit.r === r);
+  if (/^throw-(weapon|melee):/.test(mission.attack ?? "")) {
+    const [mode, id] = mission.attack.split(":");
+    useTechnoparkThrowingWeapon(mission, target, stationItem(id), mode === "throw-melee");
+    return;
+  }
+  if (mission.attack === "bandit-taunt" || mission.attack === "bandit-mark") {
+    if (!target) return;
+    const actor = technoparkActor(mission);
+    if (mission.attack === "bandit-mark") {
+      if (!hasAnyPerk(actor, "bandit-5") || hero.banditMark != null) return;
+      hero.banditMark = units.indexOf(target);
+      saveTechnopark({ ...mission, attack: null, combatNote: "Отмечена цель: " + target.name + "." });
+      return;
+    }
+    if (!hasAnyPerk(actor, "bandit-1") || !reserveMovement(mission, "bandit-taunt")) return;
+    const dc = 9 + effectiveHeroAttribute(actor, "perception");
+    const roll = banditProvocationRoll(target);
+    if (roll < dc) target.banditTaunt = { source: units.indexOf(hero), dc, turns: 10 };
+    saveTechnopark({ ...mission, attack: null, combatNote: target.name + " · спасбросок " + roll + " / " + dc +
+      (roll < dc ? " · цель спровоцирована." : " · цель устояла.") });
+    return;
+  }
   if (["dual-main", "dual-move", "dual-series"].includes(mission.attack)) {
     if (!target) return;
     if (mission.attack === "dual-series" && mission.dualFirstTarget == null) {
@@ -3925,9 +4605,11 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
     if (!target || mission.steps < (mission.moveBudget ?? heroHexMovement(technoparkActor())) || mission.movementChoice) return;
     const dc = rollBetween(1, 20) + (target.stealth ?? target.agility ?? 0);
     const check = technoparkSkillCheck("thievery", dc);
+    const report = check.text + technoparkExperienceNote(check.success, check.actor);
     saveTechnopark({ ...mission, wholeMoveSpent:true, movementChoice: "feint", attack: null,
-      feintTarget: check.success ? units.indexOf(target) : mission.feintTarget, combatNote: check.text },
-    technoparkCheckExperience(check.success));
+      checks: [...(mission.checks ?? []), report],
+      feintTarget: check.success ? units.indexOf(target) : mission.feintTarget, combatNote: report },
+    technoparkCheckExperience(check.success, check.actor));
     return;
   }
   let changes;
@@ -3937,6 +4619,11 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
   if (grenade) {
     if (mission.acted || distance(hero, {q,r}) > grenadeRange({strength: technoparkStrength()})) return;
     if(!confirmGrenade){saveTechnopark({...mission,grenadeTarget:{q,r},combatNote:'Проверь зону поражения и подтверди бросок.'});return;}
+    if(technoparkBlocked(mission).has(key(q,r)))return;
+    const thrower=technoparkActor(),throwing=thrower.skills?.find(entry=>entry.id==='throwing'),rating=throwing?campaignSkillValue(thrower,null,throwing):0;
+    const scatter=HexGrenadeScatter.resolve({source:hero,target:{q,r},skill:rating,width:W,height:H,lightingPenalty:LIGHTING[mission.lighting??'lamps'].penalty,blocked:technoparkBlocked(mission)});
+    q=scatter.landing.q;r=scatter.landing.r;mission.throwCheck=scatter;
+    const throwNote='Метательное: '+scatter.roll+' + '+scatter.bonus+' = '+scatter.total+' против '+scatter.difficulty+' · '+(scatter.exact?'точно':scatter.path.length?'отскок '+scatter.path.length+' кл.':'отскок заблокирован');
     mission.grenadeTarget=null;
     changes = consumeTechnoparkSupply(grenade.id, true);
     if (!changes) return;
@@ -3946,40 +4633,49 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
       const smokeZones = [...(mission.smokeZones ?? []).filter(zone => round < zone.expiresRound),
         { cells, expiresRound: round + 5 }];
       saveTechnopark({ ...mission, smokeZones, acted: true, attack: null,
-        combatNote: "Дымовая граната · дым на 5 раундов." }, changes);
+        combatNote:'Дымовая граната · дым на 5 раундов. · '+throwNote,enemyFrames:[{actor:technoparkPlayerIndex(mission),units:original.units,blast:{q,r,source:hero,scatter,smoke:true,results:[]}}] },changes);
       return;
     }
-    let selfPain;const source=hero,area=StationHexRules.blastCells(grenade.id,source,{q,r}),bigExplosion=Math.random()<StationHexRules.bigExplosionChance,results=[];
+    let selfPain;const source=hero,area=StationHexRules.blastCells(grenade.baseId??grenade.id,source,{q,r}),bigExplosion=Math.random()<StationHexRules.bigExplosionChance,results=[];
     for(const unit of units.filter(unit=>unit.hp>0&&area.some(cell=>cell.q===unit.q&&cell.r===unit.r))){
       const member=unit.controlled?(unit.hero?profile.campaign.hero:(profile.campaign.companions??[]).find(member=>member.id===unit.memberId)):null;
       const agility=member?Math.max(0,(member.attributes?.agility??0)-(member.spentAttributes?.agility??0)):unit.attributes?.agility??unit.agility??0;
       const result=technoparkAreaDodge(member,{agility,dc:grenade.hex.dodgeDc??13,damage:rollBetween(grenade.hex.min,grenade.hex.max),bigExplosion},true);
       const stats=member?heroSheetCombatStats(member):null,armor=grenade.id==='tinGrenade'?(stats?.physical??unit.armor??0):(stats?.thermal??unit.thermalArmor??0);
-      const damage=result.damage>armor?result.damage-armor:rollBetween(1,9);unit.hp=Math.max(0,unit.hp-damage);results.push({...result,damage,target:units.indexOf(unit)});
-      if(units.indexOf(unit)===technoparkPlayerIndex(mission))selfPain=technoparkPainCheck(damage,unit.hp,member?.health??120,member??technoparkActor());
+      const {damage,protectedHit}=banditGuardDamage(unit,result.damage>armor?result.damage-armor:rollBetween(1,9),true);
+      unit.hp=Math.max(0,unit.hp-damage);results.push({...result,damage,target:units.indexOf(unit)});
+      if(!protectedHit&&units.indexOf(unit)===technoparkPlayerIndex(mission))selfPain=technoparkPainCheck(damage,unit.hp,member?.health??120,member??technoparkActor());
     }
     if(selfPain&&!selfPain.passed)mission.painNextTurn=selfPain.note;
-    mission.acted=true;mission.combatNote=grenade.title+(bigExplosion?' · Большой взрыв!':' · взрыв.');
-    mission.enemyFrames=[{actor:technoparkPlayerIndex(mission),units:original.units,blast:{q,r,results,bigExplosion,source},note:mission.combatNote}];
+    let addedFire; if((grenade.baseId??grenade.id)==='molotov')addedFire=HexFireZones.add(mission,{ownerId:technoparkPlayerIndex(mission),kind:'molotov',cells:area,spec:{min:grenade.hex.min,max:grenade.hex.max,dc:grenade.hex.dodgeDc??13,bigExplosion},initialVictims:results.map(result=>result.target)});
+    mission.acted=true;mission.combatNote=grenade.title+(bigExplosion?' · Большой взрыв!':' · взрыв.')+' · '+throwNote;
+    mission.enemyFrames=[{actor:technoparkPlayerIndex(mission),units:original.units,blast:{q,r,results,bigExplosion,source,scatter,newFireId:addedFire?.id},note:mission.combatNote}];
     if (selfPain) mission.enemyFrames.push({ actor: technoparkPlayerIndex(mission), units: structuredClone(units),
       pain: { target: technoparkPlayerIndex(mission), title: selfPain.title }, note: selfPain.note });
-  } else if(selectedWeapon?.hex.flame&&mission.attack===selectedWeapon.slot){
+  } else if((selectedWeapon?.hex.flame||selectedWeapon?.hex.cone)&&mission.attack===selectedWeapon.slot){
     const current=technoparkActor(),load=current.loadedWeapons?.[selectedWeapon.slot],turn={...mission,resources:technoparkTurnState(mission)};
+    const cone = selectedWeapon.hex.cone;
     const heavyRank=heavyWeaponPerkRank(current,selectedWeapon);
     const cells=distance(hero,{q,r});
-    if(mission.acted||!load?.rounds||cells<1||cells>selectedWeapon.hex.range||(heavyRank<9&&!reserveMovement(turn,'flame')))return;
-    const area=StationHexRules.hexLine(hero,{q,r}),skill=current.skills?.find(entry=>entry.id==='heavyWeapons');
+    if(cells<1||cells>selectedWeapon.hex.range){saveTechnopark({...mission,flameTarget:null,combatNote:'Клетка вне дальности огнемёта.'});return;}
+    if(mission.acted||(load?.rounds??0)<(cone?3:1)||(!cone&&heavyRank<9&&!reserveMovement(turn,'flame')))return;
+    if(!confirmFlame){saveTechnopark({...mission,flameTarget:{q,r},combatNote:'Проверь линию огня и подтверди выстрел.'});return;}
+    mission.flameTarget=null;
+    const area=heavyAreaCells(hero,{q,r},cone),skill=current.skills?.find(entry=>entry.id==='heavyWeapons');
     const accuracy=75+5*(skill?campaignSkillValue(current,null,skill):0)+heroSheetCombatStats(current).accuracy+(mission.aimBonus??0)+(heavyRank>=3?10:0)-(heavyRank>=9?15:0);
     const dc=(rollBetween(1,100)+accuracy)/5,raw=rollBetween(selectedWeapon.hex.min,selectedWeapon.hex.max),results=[];
     for(const unit of units.filter(unit=>unit.hp>0&&area.some(cell=>cell.q===unit.q&&cell.r===unit.r))){
       const member=unit.controlled?(unit.hero?profile.campaign.hero:(profile.campaign.companions??[]).find(member=>member.id===unit.memberId)):null;
       const agility=member?Math.max(0,(member.attributes?.agility??0)-(member.spentAttributes?.agility??0)):unit.attributes?.agility??unit.agility??0;
       const targetDc=dc+(heavyRank>=5&&distance(hero,unit)<=1?3:0);
-      const result=technoparkAreaDodge(member,{agility,dc:targetDc,damage:raw+extraFlameDamage(heavyRank)}),armor=member?heroSheetCombatStats(member).thermal:unit.thermalArmor??0;
-      const damage=result.damage>armor?result.damage-armor:rollBetween(1,9);unit.hp=Math.max(0,unit.hp-damage);results.push({...result,damage,target:units.indexOf(unit)});
+      const bonus=(banditDesperation(current,hero.hp)?20:0)+(hero.banditMark===units.indexOf(unit)?20:0);
+      const result=technoparkAreaDodge(member,{agility,dc:targetDc,damage:raw+(cone?0:extraFlameDamage(heavyRank))+bonus}),armor=cone?(unit.armor??0):(member?heroSheetCombatStats(member).thermal:unit.thermalArmor??0);
+      const {damage}=banditGuardDamage(unit,result.damage>armor?result.damage-armor:rollBetween(1,9),true);
+      unit.hp=Math.max(0,unit.hp-damage);results.push({...result,damage,target:units.indexOf(unit)});
     }
-    mission.acted=true;mission.wholeMoveSpent=heavyRank<9;mission.attack=null;changes={hero:{...current,loadedWeapons:{...current.loadedWeapons,[selectedWeapon.slot]:{...load,rounds:load.rounds-1}}}};
-    mission.combatNote=selectedWeapon.title+' · огонь по линии'+(heavyRank>=5&&results.some(result=>distance(hero,units[result.target])<=1)?' · в упор':'');mission.enemyFrames=[{actor:technoparkPlayerIndex(mission),units:original.units,blast:{q,r,results,source:hero,isFlame:true},note:mission.combatNote}];
+    if(!cone) HexFireZones.add(mission,{ownerId:technoparkPlayerIndex(mission),kind:'flame',cells:area,spec:{min:raw+extraFlameDamage(heavyRank),max:raw+extraFlameDamage(heavyRank),dc,closeDcBonus:heavyRank>=5?3:0,source:{q:hero.q,r:hero.r}}});
+    mission.acted=true;mission.wholeMoveSpent=!cone&&heavyRank<9;mission.attack=null;changes={hero:{...current,loadedWeapons:{...current.loadedWeapons,[selectedWeapon.slot]:{...load,rounds:load.rounds-(cone?3:1)}}}};
+    mission.combatNote=selectedWeapon.title+(cone?' · конус картечи':' · огонь по линии')+(heavyRank>=5&&results.some(result=>distance(hero,units[result.target])<=1)?' · в упор':'');mission.enemyFrames=[{actor:technoparkPlayerIndex(mission),units:original.units,blast:{q,r,results,source:hero,isFlame:!cone},note:mission.combatNote}];
   } else if (mission.attack === "assault-dash") {
     const current = technoparkActor();
     if (hero.assaultDashUsed || !heroPerks(current).includes("assault-42") ||
@@ -3987,7 +4683,8 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
     const route = paths(hero, units, technoparkBlocked(mission)).get(key(q, r));
     if (!route?.length || route.length > 4) return;
     hero.facing = q + r / 2 < hero.q + hero.r / 2 ? -1 : 1;
-    Object.assign(hero, { q, r, precisionTarget: undefined, assaultDashUsed: true, assaultDashEvasion: 2 });
+    for(const point of route){const from={q:hero.q,r:hero.r};[hero.q,hero.r]=point;technoparkFireMovement(mission,hero,from);if(hero.hp<=0||mission.stage!=='battle')break;}
+    Object.assign(hero,{precisionTarget:undefined,assaultDashUsed:true,assaultDashEvasion:2});
     mission.attack = null;
     mission.combatNote = "Рывок · " + route.length + " кл. · +10 п.п. уклонения до конца следующего хода.";
     changes = { hero: { ...current, spentAttributes: { ...current.spentAttributes,
@@ -4058,14 +4755,15 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
       { target: targetIndex, slot: item.slot, q: hero.q, r: hero.r, bonus: correction } : undefined;
     const energy = Boolean(item.hex.flame || item.hex.energy || item.combatStats?.damageType === "thermal");
     const ufo = current.rpgOrigin && current.nationality === "ufa_researcher";
-    const skillId = ufo && energy ? "energyWeapons" : !item.loading ? "melee" :
-      shopCatalog.heavy.some(w => w.id === (item.baseId ?? item.id)) ? "heavyWeapons" : "lightWeapons";
+    const skillId = ufo && energy ? "energyWeapons" : rpgWeaponSkill(item);
+    const strengthAttack = skillId === "melee" || skillId === "throwing";
     const skill = current.skills?.find(entry => entry.id === skillId);
     const rating = skill ? campaignSkillValue(current, null, skill) : 0;
     const ambush = mission.feintTarget === units.indexOf(target);
     if (ambush) mission.feintTarget = null;
     const intoxication = mission.intoxication ?? 0;
-    const targetEvasion = target.evasion ?? Math.min(100, 35 + 7.5 * (target.agility ?? 0));
+    const targetEvasion = (target.evasion ?? Math.min(100, 35 + 7.5 * (target.agility ?? 0))) -
+      (target.banditTaunt ? 20 : 0);
     const baseChance = unarmed || steadyPistol ? 100 - targetEvasion : 75;
     const burstPenalty = burst ? item.hex.shotPenalty - (smgRank >= 1 ? 10 : 0) +
       (smgRank >= 3 ? 5 : 0) + (movingSmg ? 30 : 0) - (heavyRank >= 3 ? 10 : 0) + (heavyRank >= 9 ? 15 : 0) + (assaultBurst ? 10 : 0) : 0;
@@ -4077,17 +4775,25 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
     const chance = Math.max(0, Math.min(100, baseChance + 5 * rating + assaultAccuracy + pistolRangeBonus + (pistolPerk ? 5 : 0) + (burst && heavyRank >= 5 && cells <= 1 ? 15 : 0) + heroSheetCombatStats(current).accuracy + (item.hex.accuracy ?? 0) + (loadedAmmo?.accuracyBonus ?? 0) +
       (mission.aimBonus ?? 0) + sniperBonus + (hero.precisionBonus ?? 0) + correction - penalty - AIM_PENALTIES[aimPart] - burstPenalty - (movingPistol ? 10 : 0) -
       (hero.armInjury ? 10 : 0) - 5 * (profile.campaign.stationLife?.missionEffects?.illness ?? 0) -
-      10 * intoxication + (ambush ? 7.5 * (target.agility ?? 0) : 0) + (ufo ? energy ? 5 : item.loading ? -10 : 0 : 0)));
+      10 * intoxication + (strengthAttack ? banditGangsterBonus(current) : 0) +
+      (ambush ? 7.5 * (target.agility ?? 0) : 0) + (ufo ? energy ? 5 : item.loading ? -10 : 0 : 0)));
     const texts = [];
     const ironHand = burst && heroPerks(current).includes("assault-45");
     let ironHandBonus = 0;
     for (let shot = 0; shot < shots && target.hp > 0; shot++) {
-      if ((steadyPistol ? 50 : rollBetween(1, 100)) > Math.min(100, chance + ironHandBonus)) { texts.push("промах"); continue; }
+      const currentChance = Math.min(100, chance + ironHandBonus);
+      const projectile = ["bowArrows", "crossbowBolts"].includes(loadedAmmo?.baseId);
+      const hit = projectile ? recoverableProjectileShot(mission, loadedAmmo.id, currentChance).hit :
+        (steadyPistol ? 50 : rollBetween(1, 100)) <= currentChance;
+      if (!hit) { texts.push("промах"); continue; }
       if (ironHand) ironHandBonus += 5;
       const strength = effectiveHeroAttribute(current, "strength") + (unarmed ? 0 : intoxication);
       const hunterDamage = isHunterLongGun(item) ?
         hunterWeaponDamage(current, item) + (hasAnyPerk(current, "hunter-8") ? rollBetween(10, 80) : 0) : 0;
-      const raw = rollBetween(item.hex.min, item.hex.max) + strength * item.hex.strengthMultiplier + hunterDamage + (loadedAmmo?.damageBonus ?? 0) +
+      const markBonus = hero.banditMark === units.indexOf(target) ? (strengthAttack ? 10 * strength : 20) : 0;
+      const banditDamage = (banditDesperation(current, hero.hp) ? item.loading ? 20 : 40 : 0) +
+        (strengthAttack && hasAnyPerk(current, "bandit-11-health") ? 20 : 0);
+      const raw = rollBetween(item.hex.min, item.hex.max) + strength * item.hex.strengthMultiplier + markBonus + banditDamage + hunterDamage + (loadedAmmo?.damageBonus ?? 0) +
         (!item.loading && hasAnyPerk(current, "saboteur-4") ? 10 * rating : 0) + (pistolPerk ? 10 : 0) + (smgRank >= 7 ? 20 : 0) +
         (ufo && energy ? 20 : 0) + (!unarmed && ambush ? current.surpriseDamageBonus ?? 0 : 0);
       const protection = unarmed && aimPart === "head" ? target.headArmor ?? 0 : item.hex.flame||item.hex.energy?target.thermalArmor??0:target.armor??0;
@@ -4121,10 +4827,8 @@ function technoparkHexAction(q,r,confirmGrenade=false) {
     const route = paths(hero, units,technoparkBlocked(mission)).get(key(q, r));
     if (!route?.length || route.length > mission.steps) return;
     if (q+r/2 !== hero.q+hero.r/2) hero.facing = q+r/2 > hero.q+hero.r/2 ? 1 : -1;
-    hero.q = q;
-    hero.r = r;
-    hero.precisionTarget = undefined;
-    mission.steps -= route.length;
+    let moved=0;for(const point of route){const from={q:hero.q,r:hero.r};[hero.q,hero.r]=point;moved++;technoparkFireMovement(mission,hero,from);if(hero.hp<=0||mission.stage!=='battle')break;}
+    hero.precisionTarget=undefined;mission.steps-=moved;
   }
   if (!units[0].hp) rescueTechnoparkHeroForCat(mission);
   if (!units.some(unit => (unit.hero || unit.ally || unit.controlled) && unit.hp > 0)) {
@@ -4145,8 +4849,9 @@ function advanceTechnoparkUnit(unit, target, units, maxSteps = 4, onStep, obstac
   for (const step of steps) {
     const shift = step[0] + step[1] / 2 - unit.q - unit.r / 2;
     if (shift) unit.facing = Math.sign(shift);
-    [unit.q, unit.r] = step;
-    onStep?.();
+    const from={q:unit.q,r:unit.r};[unit.q,unit.r]=step;technoparkFireMovement(obstacleMission,unit,from);
+    onStep?.();if(unit.hp<=0||obstacleMission.stage!=='battle')break;
+    if (unit.hp <= 0) break;
   }
   return steps.length > 0;
 }
@@ -4183,10 +4888,58 @@ function finishTechnoparkFight(mission) {
       recovered.push(unit.name);
     }
   }
-  return { ...mission, hp: mission.units[0].hp,
+  return { ...mission,fireZones:[],flameTarget:null,grenadeTarget:null,hp: mission.units[0].hp,
     stage: mission.kind === "rats" ? "rat-aftermath" : "guard-aftermath",
     ratsCleared: mission.ratsCleared || mission.kind === "rats",
     medicalNote: recovered.length ? "Восстановлены до 1 НР: " + recovered.join(", ") + "." : "" };
+}
+
+function banditProvocationRoll(unit) {
+  const perception = unit.perception ?? 0;
+  return rollBetween(1, 20) + (unit.humanoid ? perception : Math.max(5, perception));
+}
+
+function fireTechnoparkReactions(mission, enemyIndex, from, frames) {
+  const enemy = mission.units[enemyIndex];
+  for (const [index, unit] of mission.units.entries()) {
+    const reaction = unit.reactionFire;
+    if (!enemy.hp || !unit.hp || !reaction?.shots) continue;
+    const member = technoparkActor({ ...mission, playerUnit: index });
+    const weapon = stationItem(member.equipment?.[reaction.slot]);
+    if (!weapon?.loading || weapon.hex.flame || weapon.hex.cone) continue;
+    const range = technoparkWeaponRange(member, weapon);
+    if (distance(from, unit) <= range || distance(enemy, unit) > range) continue;
+    const blocked = technoparkBlocked(mission);
+    if (StationHexRules.hexLine(unit, enemy).some(cell => blocked.has(key(cell.q, cell.r)))) continue;
+    const load = mission.reactionLoads?.[index]?.[reaction.slot] ?? member.loadedWeapons?.[reaction.slot];
+    if (!load?.rounds) continue;
+    const ammo = stationItem(load.ammo);
+    const skillId = rpgWeaponSkill(weapon);
+    const skill = member.skills?.find(entry => entry.id === skillId);
+    const accuracy = 75 + 5 * (skill ? campaignSkillValue(member, null, skill) : 0) +
+      heroSheetCombatStats(member).accuracy + (weapon.hex.accuracy ?? 0) + (ammo?.accuracyBonus ?? 0) +
+      (skillId === "throwing" ? banditGangsterBonus(member) : 0) -
+      (unit.armInjury ? 10 : 0) -
+      technoparkSmokePenalty(mission, unit, enemy);
+    let rounds = load.rounds;
+    while (reaction.shots > 0 && rounds > 0 && enemy.hp > 0) {
+      reaction.shots--;
+      rounds--;
+      const hit = ["bowArrows", "crossbowBolts"].includes(ammo?.baseId)
+        ? recoverableProjectileShot(mission, ammo.id, accuracy).hit : rollBetween(1, 100) <= accuracy;
+      const armor = weapon.hex.energy ? enemy.thermalArmor ?? 0 : enemy.armor ?? 0;
+      const raw = hit ? rollBetween(weapon.hex.min, weapon.hex.max) + (ammo?.damageBonus ?? 0) +
+        effectiveHeroAttribute(member, "strength") * (weapon.hex.strengthMultiplier ?? 0) : 0;
+      const residual = raw - (weapon.hex.piercing ? 0 : armor);
+      const damage = hit ? (residual > 0 ? residual : rollBetween(1, 9)) : 0;
+      frames.push({ actor: index, units: structuredClone(mission.units), note: unit.name + " · ответный огонь",
+        reactionShot: { target: enemyIndex, hit, damage, aimPart: "body" } });
+      enemy.hp = Math.max(0, enemy.hp - damage);
+    }
+    mission.reactionLoads ??= {};
+    mission.reactionLoads[index] ??= {};
+    mission.reactionLoads[index][reaction.slot] = { ...load, rounds };
+  }
 }
 
 function runTechnoparkEnemyTurns(mission, indices) {
@@ -4197,6 +4950,7 @@ function runTechnoparkEnemyTurns(mission, indices) {
     frames.push({ actor, delay, note, attack, units: structuredClone(mission.units) });
   for (const index of indices) {
     const unit = mission.units[index];
+    technoparkFireOwnerTurn(mission,index);if(mission.stage!=='battle')return mission;
     if (!unit?.hp||unit.controlled) continue;
     frame(index, 500, unit.name + " · ход");
     if (unit.knockedDown) { unit.knockedDown = false; frame(index, 260, unit.name + " встаёт."); continue; }
@@ -4204,7 +4958,7 @@ function runTechnoparkEnemyTurns(mission, indices) {
       const enemy = mission.units.find(target => !target.hero && !target.ally && !target.controlled && target.hp > 0);
       if (!enemy) return finishTechnoparkFight(mission);
       if (distance(unit, enemy) > 4) advanceTechnoparkUnit(unit, enemy, mission.units, 4, () => frame(index, 170),mission);
-      if (distance(unit, enemy) <= 4 && unit.ammo > 0) {
+      if (unit.hp>0&&mission.stage==='battle'&&distance(unit, enemy) <= 4 && unit.ammo > 0) {
         const shots = Math.min(3, unit.ammo);
         const damage = Array.from({ length: shots }, () => Math.random() < .6 ? rollBetween(30, 80) : 0)
           .reduce((sum, value) => sum + value, 0);
@@ -4217,12 +4971,38 @@ function runTechnoparkEnemyTurns(mission, indices) {
       }
       continue;
     }
-    const target = mission.units.filter(candidate => (candidate.hero || candidate.ally || candidate.controlled) && candidate.hp > 0)
+    const taunt = unit.banditTaunt;
+    const provocateur = taunt && mission.units[taunt.source];
+    if (taunt && (!(provocateur?.hp > 0) || taunt.turns <= 0)) delete unit.banditTaunt;
+    const provoked = Boolean(unit.banditTaunt);
+    if (provoked) taunt.turns--;
+    const target = (provoked ? provocateur : null) ?? mission.units.filter(candidate => (candidate.hero || candidate.ally || candidate.controlled) && candidate.hp > 0)
       .sort((a, b) => distance(unit, a) - distance(unit, b))[0];
     if (!target) return { ...mission, stage: "defeat" };
-    advanceTechnoparkUnit(unit, target, mission.units, unit.moveBudget??4, () => frame(index, 170),mission);
+    let from = { q: unit.q, r: unit.r };
+    const enemyStep = delay => {
+      frame(index, delay);
+      fireTechnoparkReactions(mission, index, from, frames);
+      from = { q: unit.q, r: unit.r };
+    };
+    advanceTechnoparkUnit(unit, target, mission.units, unit.moveBudget??4, () => enemyStep(170),mission);
+    if (!unit.hp) {
+      if (!mission.units.some(candidate => candidate.hp > 0 && !candidate.hero && !candidate.ally && !candidate.controlled)) return finishTechnoparkFight(mission);
+      continue;
+    }
+    if(unit.hp<=0||mission.stage!=='battle')continue;
     if (distance(unit, target) > 1) {
-      unit.ran = advanceTechnoparkUnit(unit, target, mission.units, unit.moveBudget??4, () => frame(index, 140),mission);
+      if (provoked) {
+        const roll = banditProvocationRoll(unit);
+        if (roll >= taunt.dc || !taunt.turns) delete unit.banditTaunt;
+        frame(index, 260, unit.name + " · повторный спасбросок " + roll + " / " + taunt.dc);
+        continue;
+      }
+      unit.ran = advanceTechnoparkUnit(unit, target, mission.units, unit.moveBudget??4, () => enemyStep(140),mission);
+      if (!unit.hp) {
+        if (!mission.units.some(candidate => candidate.hp > 0 && !candidate.hero && !candidate.ally && !candidate.controlled)) return finishTechnoparkFight(mission);
+        continue;
+      }
       if(unit.ran){frame(index,240,unit.name+" · бег");frames[frames.length-1].runActor=index;unit.ran=false;}
       unit.armInjury = false;
       continue;
@@ -4233,8 +5013,8 @@ function runTechnoparkEnemyTurns(mission, indices) {
       const helmet=targetMember?stationItem(targetMember.equipment?.helmet):null;
       const perkEvasion = targetMember ? heroSheetCombatStats(targetMember).evasion -
         heroSheetCombatStats(targetMember, false).evasion : 0;
-      const dodgeLimit = heroPerks(targetMember).includes("hunter-52") ? 2 :
-        heroPerks(targetMember).includes("hunter-50") ? 1 : 0;
+      const dodgeLimit = hasAnyPerk(targetMember, "hunter-52", "bandit-52") ? 2 :
+        hasAnyPerk(targetMember, "hunter-50", "bandit-50") ? 1 : 0;
       const meleeRating = targetMember?.skills?.find(skill => skill.id === "melee");
       const saboteurBonus = hasAnyPerk(targetMember, "saboteur-2") && meleeRating ?
         5 * campaignSkillValue(targetMember, null, meleeRating) : 0;
@@ -4245,13 +5025,16 @@ function runTechnoparkEnemyTurns(mission, indices) {
       const strike = technoparkEnemyStrike({
         evadeHit: (target.hitRerollsUsed ?? 0) < dodgeLimit,
         damage: unit.damage ?? technoparkEnemyProfiles[mission.kind].damage,
-        accuracy: (unit.accuracy ?? 100) - (unit.armInjury ? 10 : 0) - restEvasion - perkEvasion - (target.defensiveStance ?? 0) - (target.assaultDashEvasion ? 10 : 0) - closeEvasion -
+        accuracy: (unit.accuracy ?? 100) + (provoked ? 10 : 0) - (unit.armInjury ? 10 : 0) - restEvasion - perkEvasion - (target.defensiveStance ?? 0) - (target.assaultDashEvasion ? 10 : 0) - closeEvasion -
           (hasAnyPerk(targetMember, "hunter-7") ? 10 : 0),
         armor: (target.armor ?? 0) + (target.hero ? 10 * (mission.intoxication ?? 0) +
           (target.controlled?0:profile.campaign.hero.legend === "ussr" ? 10 : 0) : 0),
         headArmor: targetMember ? heroSheetCombatStats(targetMember).headArmor : helmet?.combatStats?.headArmor ?? 0,
         headAimChance: target.hero ? unit.headAimChance ?? (mission.kind === "guard" ? 30 : 0) : 0
       });
+      const guarded = banditGuardDamage(target, strike.damage, strike.hit);
+      strike.damage = guarded.damage;
+      if (guarded.protectedHit) frame(index, 260, target.name + " · Бывалый: урон уменьшен вдвое.");
       if (strike.evasionUsed) {
         target.hitRerollsUsed = (target.hitRerollsUsed ?? 0) + 1;
         frame(index, 450, target.name + " · Уклонение: противник перебрасывает попадание.");
@@ -4261,7 +5044,7 @@ function runTechnoparkEnemyTurns(mission, indices) {
         { target: mission.units.indexOf(target), hit: strike.hit,damage:strike.damage,critical:strike.critical,aimPart:strike.head?"head":"body" });
       target.hp = Math.max(0, target.hp - strike.damage);
       frame(index, 110);
-      if (target.hero) {
+      if (target.hero && !guarded.protectedHit) {
         const pain = technoparkPainCheck(strike.damage, target.hp, technoparkMaxHealth(), profile.campaign.hero);
         if (pain) {
           if (!pain.passed) {
@@ -4273,6 +5056,7 @@ function runTechnoparkEnemyTurns(mission, indices) {
         }
       }
     }
+    if (provoked && !taunt.turns) delete unit.banditTaunt;
     unit.armInjury = false;
     if (!hero.hp && rescueTechnoparkHeroForCat(mission)) {
       frame(0, 0, mission.combatNote);
@@ -4295,8 +5079,21 @@ function endTechnoparkTurn(skipPain=false){
  mission.painPending=Boolean(mission.painNextTurn);mission.painNote=mission.painNextTurn;mission.painNextTurn=undefined;
  const order=mission.order??mission.units.map((_,index)=>index),pos=order.indexOf(actorIndex),automatic=[];let nextPlayer=null;
  for(let offset=1;offset<=order.length;offset++){const slot=(pos+offset)%order.length,index=order[slot];if(slot===0)mission.round=(mission.round??1)+1;if(mission.units[index]?.hp>0&&(mission.units[index].controlled||index===0)){nextPlayer=index;break;}automatic.push(index);}
- mission=runTechnoparkEnemyTurns(mission,automatic);if(mission.stage==='battle'&&nextPlayer!==null)mission=beginTechnoparkPlayerTurn(mission,nextPlayer);
- saveTechnopark(mission,mission.stage==='defeat'?{hero:{...profile.campaign.hero,dead:true}}:{});
+ mission=runTechnoparkEnemyTurns(mission,automatic);
+ const changes=mission.stage==='defeat'?{hero:{...profile.campaign.hero,dead:true}}:{};
+ if(mission.stage==='battle'&&nextPlayer!==null){
+  const unit=mission.units[nextPlayer];
+  if(unit.banditGuard==="ready"){
+   const member=technoparkActor({...mission,playerUnit:nextPlayer});
+   const restored={...member,spentAttributes:{...member.spentAttributes,strength:Math.max(0,(member.spentAttributes?.strength??0)-1)}};
+   if(nextPlayer===0)changes.hero=restored;
+   else changes.companions=(profile.campaign.companions??[]).map(hero=>hero.id===restored.id?restored:hero);
+  }
+  delete unit.banditGuard;
+  delete unit.reactionFire;
+  mission=beginTechnoparkPlayerTurn(mission,nextPlayer);
+ }
+ saveTechnopark(mission,changes);
 }
 
 function applySettings() {
@@ -4398,26 +5195,66 @@ get("restart-campaign").onclick = () => {
   closeCampaignToSpirit();
 };
 
-function campaignSpiritPoints(campaign) {
-  const members = [...(campaign.companions ?? []), ...(campaign.reserveCompanions ?? [])];
+function campaignSpiritBreakdown(campaign) {
+  const members = [...new Map([...(campaign.reserveCompanions ?? []), ...(campaign.companions ?? [])]
+    .map(member => [member.id ?? member.name, member])).values()];
   const recruited = new Set(members.map(member => member.id ?? member.name).filter(Boolean));
   if (campaign.stationDialogue?.anyaJoined) recruited.add("station-anya");
+  if (campaign.stationDialogue?.recruits?.igor?.joined) recruited.add("station-igor");
+  if (campaign.stationDialogue?.recruits?.["Майкл, помощник Серова"]?.joined ||
+      campaign.stationDialogue?.recruits?.["Михаил, помощник Серова"]?.joined) recruited.add("station-mikhail");
   const levelUps = Math.max(0, (campaign.hero.level ?? 1) - (campaign.spiritStartLevel ?? 1)) +
     members.reduce((sum, member) => sum + Math.max(0, (member.level ?? 1) -
       (member.spiritStartLevel ?? (member.id === "station-igor" ? 2 : 1))), 0);
-  // Older saves can still prove recruitments and level-ups from their roster.
-  const recorded = Math.max(campaign.spiritEarned ?? 0, recruited.size + levelUps);
-  return recorded + (campaign.completedMainMissionCount ?? 0);
+  const tracked = campaign.spiritEvents ?? { levels: levelUps, recruits: recruited.size,
+    burials: campaign.buriedCompanionIds?.length ?? 0 };
+  const legacy = Math.max(0, (campaign.spiritEarned ?? 0) - tracked.levels - tracked.recruits - tracked.burials);
+  return { ...tracked, legacy, missions: campaign.completedMainMissionCount ?? 0 };
+}
+
+function recordSpiritEvent(campaign, type, count = 1) {
+  if (!count) return {};
+  const { legacy, missions, ...events } = campaignSpiritBreakdown(campaign);
+  events[type] += count;
+  return { spiritEvents: events,
+    spiritEarned: legacy + events.levels + events.recruits + events.burials };
 }
 
 function campaignSpiritResult(campaign, spirit) {
-  const earned = campaignSpiritPoints(campaign);
+  const breakdown = campaignSpiritBreakdown(campaign);
+  const earned = Object.values(breakdown).reduce((sum, value) => sum + value, 0);
   const previous = spirit.lastCampaignEarned ?? spirit.lastEarned;
   const consolation = Number(previous != null && earned < previous);
-  return { earned, consolation, total: earned + 1 + consolation };
+  return { earned, consolation, total: earned + 1 + consolation, breakdown };
+}
+
+function campaignDefeatArt(campaign, random = Math.random) {
+  const battle = campaign.technopark;
+  const reason = campaign.lossReason ?? "";
+  const legacyCause = /ловушк/i.test(reason) ? "trap" :
+    /аномали/i.test(reason) ? "anomaly" : /падени|сорвал|упал/i.test(reason) ? "fall" : null;
+  const defeat = campaign.defeatContext ?? (legacyCause ? {
+    environment: campaign.resourceQuest?.stage === "road" || campaign.resourceQuest?.stage === "site"
+      ? "surface" : battle?.environment ?? "tunnel",
+    cause: legacyCause
+  } : battle?.stage === "defeat" && !reason ? {
+    environment: battle.environment ?? "tunnel",
+    cause: battle.enemyType ?? (["rats", "guard"].includes(battle.kind) ? "monsters" : null)
+  } : null);
+  const mapped = { trap: "humans", anomaly: "monsters", fall: "monsters", accident: "monsters" }[defeat?.cause] ?? defeat?.cause;
+  const cause = ["humans", "monsters"].includes(mapped) ? mapped : random() < .5 ? "monsters" : "humans";
+  const environment = defeat?.environment ?? (["road", "site", "route"].includes(campaign.resourceQuest?.stage)
+    ? "surface" : battle?.environment);
+  const location = ["surface", "outdoor", "open"].includes(environment) ? "surface" : "tunnel";
+  return "defeat-art/" + location + "-" + cause + ".png";
 }
 
 function openCampaignDefeat(reason) {
+  const art = get("campaign-defeat-art");
+  const source = campaignDefeatArt(profile.campaign);
+  art.hidden = !source;
+  if (source) art.src = source;
+  else art.removeAttribute("src");
   get("campaign-defeat-reason").textContent = reason;
   get("collect-spirit").onclick = () => closeCampaignToSpirit(reason);
   show("campaign-defeat", "campaign-defeat-title");
@@ -4426,9 +5263,10 @@ function openCampaignDefeat(reason) {
 function closeCampaignToSpirit(loss = "") {
   const { campaign, spirit } = profile;
   if (!campaign) return false;
-  const { earned, consolation, total } = campaignSpiritResult(campaign, spirit);
+  const { earned, consolation, total, breakdown } = campaignSpiritResult(campaign, spirit);
   const nextSpirit = {
     ...spirit, lastLoss: loss, lastEarned: total, lastCampaignEarned: earned, lastConsolation: consolation,
+    lastBreakdown: breakdown, upgrades: {}, singleCampaignUpgrades: true,
     revealed: true, experience: spirit.experience + total, level: spirit.level + total, points: total
   };
   if (!save({ ...profile, spirit: nextSpirit, campaign: null })) return false;
@@ -4443,10 +5281,19 @@ function openSpirit() {
   get("spirit-progress").textContent = "Уровень " + spirit.level + " · опыт " + spirit.experience +
     " · очки духа " + spirit.points;
   get("spirit-last-earned").textContent = spirit.lastCampaignEarned != null ?
-    "Заработано за кампанию: " + spirit.lastCampaignEarned + " · +1 за новый старт" +
-      (spirit.lastConsolation ? " · +1 за результат ниже предыдущего" : "") +
-      " · всего получено: " + spirit.lastEarned + "." : spirit.lastEarned == null ? "" :
+    "Заработано за кампанию: " + spirit.lastCampaignEarned +
+      " · к распределению с бонусами: " + spirit.lastEarned + "." : spirit.lastEarned == null ? "" :
       "За завершённую кампанию получено очков Духа: " + spirit.lastEarned + ".";
+  const result = spirit.lastBreakdown;
+  renderList("spirit-breakdown", [
+    ["Повышения уровня основного героя и компаньонов · +1 за каждый уровень", result ? "+" + result.levels : "1 за уровень"],
+    ["Новые постоянные компаньоны · +1 за каждого", result ? "+" + result.recruits : "1 за компаньона"],
+    ["Похороны компаньонов · +1 за каждые", result ? "+" + result.burials : "1 за компаньона"],
+    ["Выполненные задания после обучения · +1 за каждое", result ? "+" + result.missions : "1 за задание"],
+    ...(result?.legacy ? [["Другие очки из старого сохранения", "+" + result.legacy]] : []),
+    ...(result ? [["Новый старт", "+1"]] : []),
+    ...(spirit.lastConsolation ? [["Результат ниже предыдущей кампании", "+1"]] : [])
+  ]);
   const list = get("spirit-upgrades");
   list.replaceChildren(...spiritUpgrades.map(upgrade => {
     const rank = spiritRank(upgrade.id);
@@ -4465,7 +5312,7 @@ function buySpiritUpgrade(id) {
   const rank = spiritRank(id);
   const cost = upgrade.costs ? upgrade.costs[rank] : upgrade.cost;
   if (cost == null || spirit.points < cost) return;
-  if (save({ ...profile, spirit: { ...spirit, points: spirit.points - cost,
+  if (save({ ...profile, spirit: { ...spirit, singleCampaignUpgrades: true, points: spirit.points - cost,
     upgrades: { ...spirit.upgrades, [id]: rank + 1 } } })) openSpirit();
 }
 
@@ -4490,7 +5337,7 @@ function renderTemplates() {
   const options = get("preset-options");
   get("start-preset").disabled = true;
   options.replaceChildren(...Array.from({ length: Math.max(reservedTemplateSlots, profile.templates.length) }, (_, index) => {
-    const hero = profile.templates[index];
+    const hero = templateWithoutSpirit(profile.templates[index]);
     const label = makeRadio("preset", String(index), hero ? "" : (index + 1) + ". Свободный слот");
     const available = hero && rpgNationalityChoices.some(option => option.id === hero.nationality);
     label.firstElementChild.disabled = !available;
@@ -4620,20 +5467,16 @@ get("identity-form").onchange = ({ target }) => {
 get("identity-form").onsubmit = event => {
   event.preventDefault();
   if (get("confirm-identity").disabled) return;
-  offerLegends();
-  show("legend", "legend-title");
+  show("profession", "profession-title");
 };
 
-get("back-to-identity").onclick = () => show("identity", "identity-title");
-function offerLegends() {
+get("back-from-legend").onclick = () => show("menu", "continue");
+function openLegendSelection() {
   const options = get("legend-options");
-  if (options.childElementCount) return;
-
-  const pool = [...heroLegends];
-  const offers = Array.from({ length: 4 }, () =>
-    pool.splice(Math.floor(Math.random() * pool.length), 1)[0]
-  );
-  for (const legend of offers) {
+  options.replaceChildren();
+  get("confirm-legend").disabled = true;
+  const offered = profile.pendingCampaignStart?.legends ?? [];
+  for (const legend of offered.map(id => heroLegends.find(entry => entry.id === id)).filter(Boolean)) {
     const choice = makeRadio("legend", legend.id, "");
     const details = document.createElement("span");
     const title = document.createElement("strong");
@@ -4648,17 +5491,26 @@ function offerLegends() {
     choice.append(details);
     options.append(choice);
   }
+  show("legend", "legend-title");
 }
 
-get("legend-form").onchange = ({ target }) => {
-  draft.legend = target.value;
-  get("confirm-legend").disabled = false;
-
-};
+get("legend-form").onchange = () => { get("confirm-legend").disabled = false; };
 get("legend-form").onsubmit = event => {
   event.preventDefault();
-  if (draft.legend) show("profession", "profession-title");
+  const pending = profile.pendingCampaignStart;
+  const legend = get("legend-form").querySelector("input:checked")?.value;
+  if (pending?.legends.includes(legend)) createCampaign({ ...pending.hero, legend }, profile.templates);
 };
+
+function renderLegendIntro(id) {
+  const legend = heroLegends.find(entry => entry.id === id);
+  const [image, origin] = legendOpenings[id];
+  get("legend-intro-title").textContent = legend.title;
+  get("legend-intro-art").src = image;
+  get("legend-intro-story").textContent = legend.story;
+  get("legend-intro-origin").textContent = origin;
+  show("legend-intro", "legend-intro-title");
+}
 
 const attributeBudget = 8;
 const attributeMaximum = 6;
@@ -4720,7 +5572,7 @@ get("profession-options").onchange = ({ target }) => {
   draft.profession = target.value;
   updateProfession();
 };
-get("back-to-legend").onclick = () => show("legend", "legend-title");
+get("profession-back-to-identity").onclick = () => show("identity", "identity-title");
 get("confirm-profession").onclick = () => {
   if (draft.profession && pointsLeft() === 0) {
     renderSkills();
@@ -4921,11 +5773,10 @@ function renderList(id, entries) {
 function renderReview() {
   const nationality = draftOrigin();
   const profession = get("profession-options").querySelector("input:checked").closest("label").querySelector("strong").textContent;
-  const legend = get("legend-form").querySelector("input:checked").closest("label").querySelector("strong").textContent;
   const perk = startingPerks[draft.profession].find(option => option.id === draft.perk);
   const [atlas, cell] = draft.portrait.split("-").map(Number);
   paintPortrait(get("review-portrait"), atlas, cell);
-  get("review-identity").textContent = [profession, "уровень " + startingLevel, nationality.label, legend].join(" · ");
+  get("review-identity").textContent = [profession, "уровень " + startingLevel, nationality.label].join(" · ");
   renderOriginChoices();
 
   get("review-name").value = draft.name ?? nationality.names[draft.gender] ?? "";
@@ -4971,7 +5822,7 @@ const weaponPriceLimit = 1500;
 const affordableWeapons = items => items.filter(item => item.price <= weaponPriceLimit);
 const shopSections = [
   ["Оружие", [...shopCatalog.melee, ...shopCatalog.pistols, ...shopCatalog.light]],
-  ["Тяжёлое и гранаты", [...shopCatalog.heavy, ...shopCatalog.grenades]],
+  ["Тяжёлое и метательное", [...shopCatalog.heavy, ...shopCatalog.throwing, ...shopCatalog.grenades]],
   ["Броня и шлемы", [...shopCatalog.armor, ...shopCatalog.helmets.filter(item => !item.craftOnly)]],
   ["Предметы", shopCatalog.gear.filter(item => !item.craftOnly)],
   ["Медицина", [...shopCatalog.medicine, ...(shopCatalog.stimulants ?? []), ...(shopCatalog.food ?? [])]
@@ -4979,16 +5830,44 @@ const shopSections = [
   ["Патроны и заряды", shopCatalog.ammo]
 ];
 const stationGoods = shopSections.flatMap(([, items]) => items);
+const shopAmmoIds = new Set(shopCatalog.ammo.map(item => item.id));
+const regularThrowingKnifeId = "tabletopThrow38";
 const permanentStationGoods = new Set([
-  ...shopCatalog.ammo.map(item => item.id),
+  ...shopAmmoIds,
   ...Object.values(craftingSupplies).map(item => item.id),
-  "gasMaskFilter"
+  "gasMaskFilter", "bandage", regularThrowingKnifeId
 ]);
+
+function shopCompatibleAmmo() {
+  const { items } = shopWallet();
+  const ids = Object.keys(items).filter(id => items[id] > 0);
+  if (campaignShop) {
+    const { hero, companions, reserveCompanions, guest } = profile.campaign;
+    for (const member of [hero, ...(companions ?? []), ...(reserveCompanions ?? []), guest]) {
+      if (!member) continue;
+      ids.push(...Object.values(member.equipment ?? {}), ...(member.quickEquipment?.slots ?? []));
+    }
+  }
+  return new Set(ids.flatMap(id => stationItem(id)?.loading?.types ?? []));
+}
 
 function rollStationGoods(period, random = Math.random) {
   const maxPrice = weaponPriceLimit + 250 * period * (period + 1) / 2;
-  return { period, ids: stationGoods.filter(item =>
-    !permanentStationGoods.has(item.id) && item.price <= maxPrice && random() < (item.shopChance ?? 0.5)).map(item => item.id) };
+  const packs = {};
+  const ids = stationGoods.filter(item => {
+    if (permanentStationGoods.has(item.id)) return false;
+    const quantity = item.throwingPack ? 3 + Math.floor(random() * 8) : 1;
+    if (item.price * quantity > maxPrice || random() >= (item.shopChance ?? 0.5)) return false;
+    if (item.throwingPack) packs[item.id] = quantity;
+    return true;
+  }).map(item => item.id);
+  return { period, ids, packs };
+}
+
+function shopPackQuantity(item) {
+  if (item.id === regularThrowingKnifeId) return 10;
+  if (!item.throwingPack) return 1;
+  return campaignShop ? profile.campaign.goodsStock?.packs?.[item.id] ?? 3 : 3;
 }
 
 function stationGoodsAvailable(item) {
@@ -4997,7 +5876,7 @@ function stationGoodsAvailable(item) {
 const stationMarketProductGroups = new Map([
   ...[shopCatalog.medicine, shopCatalog.stimulants ?? [], shopCatalog.food ?? []].flat()
     .map(item => [item.id, "foodMedicine"]),
-  ...[shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy, shopCatalog.ammo, shopCatalog.grenades]
+  ...[shopCatalog.melee, shopCatalog.pistols, shopCatalog.light, shopCatalog.heavy, shopCatalog.throwing, shopCatalog.ammo, shopCatalog.grenades]
     .flat().map(item => [item.id, "weapons"]),
   ...[shopCatalog.armor, shopCatalog.helmets].flat().map(item => [item.id, "armorProtection"]),
   ...shopCatalog.gear.filter(item => item.marketGroup).map(item => [item.id, item.marketGroup])
@@ -5183,7 +6062,8 @@ function improvedAttribute(key) {
 }
 
 function draftHealth() {
-  return 120 + 30 * improvedAttribute("strength") + purchases.health + (draftOrigin()?.hp ?? 0) + 20 * spiritRank("health");
+  return 120 + 30 * startingAttribute("strength") + 10 * (purchases.attributes.strength ?? 0) +
+    purchases.health + (draftOrigin()?.hp ?? 0) + 20 * spiritRank("health");
 }
 
 // Store money in tenths of A, as in the catalog.
@@ -5191,7 +6071,8 @@ function availableResources() {
   const nationality = draftOrigin();
   return {
     money: 2000 + 200 * startingAttribute("perception") + 10 * (nationality?.money ?? 0) + 200 * spiritRank("money") - purchases.money,
-    treats: 3 + improvedAttribute("perception") + (nationality?.treats ?? 0) + spiritRank("treats") - purchases.treats
+    treats: 3 + improvedAttribute("perception") + (purchases.attributes.intelligence ?? 0) +
+      (nationality?.treats ?? 0) + spiritRank("treats") - purchases.treats
   };
 }
 
@@ -5225,9 +6106,9 @@ function renderUpgrades() {
   });
   const statOptions = attributes.map(([key, title]) => {
     const value = improvedAttribute(key);
-    return makePurchase(title + " +1 (" + value + ")", "6 пл.", value >= attributeMaximum || treats < 6, () => {
-      if (improvedAttribute(key) >= attributeMaximum) return;
-      buyUpgrade(6, () => {
+    const cost = attributeTreatCost(value);
+    return makePurchase(title + " +1 (" + value + ")", cost + " пл.", treats < cost, () => {
+      buyUpgrade(attributeTreatCost(improvedAttribute(key)), () => {
         purchases.attributes[key] = (purchases.attributes[key] ?? 0) + 1;
       });
     });
@@ -5312,7 +6193,8 @@ function renderShopSelection() {
   const { money } = shopWallet();
   const owned = shopWallet().items[item.id] ?? 0;
   get("shop-item-title").textContent = item.title;
-  get("shop-item-details").textContent = item.description;
+  const pack = shopPackQuantity(item);
+  get("shop-item-details").textContent = item.description + (item.throwingPack ? " Партия: " + pack + " шт." : "");
   get("shop-item-ammo").hidden = !item.ammo;
   get("shop-item-ammo").textContent = item.ammo ? "Боеприпасы — " +
     (item.loading?.types.map(id => stationItem(id).title).join(", ") ?? item.ammo) : "";
@@ -5322,8 +6204,10 @@ function renderShopSelection() {
   const eligible = money >= 0 && (!owned || item.stack);
   const chosen = tradeBuy.get(item.id);
   for (const button of document.querySelectorAll("[data-buy-quantity]")) {
-    const amount = Number(button.dataset.buyQuantity);
-    button.hidden = !isAmmo && amount !== 1;
+    const preset = Number(button.dataset.buyQuantity);
+    const amount = item.throwingPack ? pack : preset;
+    if (preset === 1) button.textContent = item.throwingPack ? "Выбрать партию · " + pack + " шт." : "Выбрать 1";
+    button.hidden = !isAmmo && preset !== 1;
     button.disabled = !eligible || chosen === amount;
   }
   get("mark-shop-buy-custom").disabled = !eligible || !Number.isSafeInteger(quantity) || quantity <= 0 || chosen === quantity;
@@ -5334,34 +6218,24 @@ function renderShopSelection() {
 
 function renderShopGoods() {
   const [section, stock] = shopSections[shopCategory];
-  const throwing = get("shop-throwing-drafts");
-  throwing.hidden = !campaignShop || section !== "Оружие";
-  if (!throwing.hidden && !get("shop-throwing-draft-list").children.length) {
-    get("shop-throwing-draft-list").replaceChildren(...throwingWeaponDrafts.map(item => {
-      const row = document.createElement("li");
-      const title = document.createElement("strong");
-      title.textContent = item.title;
-      const stats = document.createElement("p");
-      stats.textContent = "Настольные параметры · урон " + item.damage + " · пробитие " + item.piercing +
-        " · дистанция " + item.range + " · вес " + item.weight + " кг";
-      row.append(title, stats);
-      return row;
-    }));
-  }
   const recipes = campaignShop ? recipeShopItems(profile.campaign) : [];
-  const available = campaignShop ? stock.filter(stationGoodsAvailable) :
-    (shopCategory <= 1 ? affordableWeapons(stock) : stock.filter(item => !item.stationOnly));
+  const compatibleAmmo = shopCompatibleAmmo();
+  const eligible = stock.filter(item => !shopAmmoIds.has(item.id) || compatibleAmmo.has(item.id));
+  const available = campaignShop ? eligible.filter(stationGoodsAvailable) :
+    (shopCategory <= 1 ? affordableWeapons(eligible) : eligible.filter(item => !item.stationOnly));
   const items = section === "Предметы" ? [...recipes, ...available] : available;
   for (const id of tradeBuy.keys()) {
-    if (campaignShop && !tradePurchaseItem(id)) tradeBuy.delete(id);
+    if (!tradePurchaseItem(id)) tradeBuy.delete(id);
   }
-  if (selectedShopItem && campaignShop && !tradePurchaseItem(selectedShopItem.id)) selectedShopItem = null;
+  if (selectedShopItem && !tradePurchaseItem(selectedShopItem.id)) selectedShopItem = null;
   Array.from(get("shop-categories").children).forEach((button, index) => {
     button.setAttribute("aria-pressed", String(index === shopCategory));
   });
   const grid = get("shop-goods");
   grid.hidden = !items.length;
   get("shop-empty").hidden = Boolean(items.length);
+  get("shop-empty").textContent = section === "Патроны и заряды"
+    ? "В инвентаре и экипировке нет оружия для доступных боеприпасов." : "В этом разделе сейчас нет товаров.";
   grid.replaceChildren(...items.map(item => {
     const cell = document.createElement("button");
     cell.type = "button";
@@ -5372,7 +6246,9 @@ function renderShopGoods() {
     label.textContent = item.title;
     const price = document.createElement("span");
     price.className = "shop-cell-price";
-    price.textContent = formatMoney(campaignShop && !item.recipe ? stationMarketPrice(item) : item.price);
+    const unitPrice = campaignShop && !item.recipe ? stationMarketPrice(item) : item.price;
+    const pack = shopPackQuantity(item);
+    price.textContent = formatMoney(unitPrice * pack) + (item.throwingPack ? " · " + pack + " шт." : "");
     cell.append(shopIcon(item), label, price);
     cell.onclick = () => {
       selectedShopItem = item;
@@ -5426,11 +6302,7 @@ get("claim-bonus-skill").onclick = () => {
     const { campaign } = profile;
     const { hero } = campaign;
     if (hero.pendingBonusSkills <= 0 || hero.skills.some(skill => skill.id === id)) return;
-    const nextHero = {
-      ...hero,
-      skills: [...hero.skills, { id, bonus: 0 }],
-      pendingBonusSkills: hero.pendingBonusSkills - 1
-    };
+    const nextHero = claimRosterBonusSkill(hero, id);
     if (!save({ ...profile, campaign: { ...campaign, hero: nextHero } })) return;
   } else {
     if (freeSkillChoices() <= 0 || draft.skills.has(id) || purchases.skills[id]) return;
@@ -5450,7 +6322,7 @@ get("back-from-bonus-skills").onclick = () => {
 
 function resetDraft() {
   draft = {
-    ageGroup: null, nationality: null, gender: null, portrait: null, legend: null,
+    ageGroup: null, nationality: null, gender: null, portrait: null,
     profession: null, perk: null, skills: new Set(),
     attributes: Object.fromEntries(attributes.map(([key]) => [key, 0]))
   };
@@ -5507,7 +6379,6 @@ function snapshotHero() {
     rpgOrigin: true,
     reputation: draft.nationality === "saratov_diplomat" ? -1 : 0,
     originSkillModifiers: draftOriginSkillModifiers(),
-    legend: draft.legend,
     profession: draft.profession,
     perk: draft.perk,
     ...(draft.nationality === "moscow_city_patron" ? { perks: [draft.originPerk] } : {}),
@@ -5527,15 +6398,46 @@ function snapshotHero() {
 
 function addTemplate(hero, useReservedSlot) {
   const templates = Array.from({ length: Math.max(reservedTemplateSlots, profile.templates.length) },
-    (_, index) => profile.templates[index] ?? null);
-  const signature = JSON.stringify(hero);
+    (_, index) => templateWithoutSpirit(profile.templates[index]) ?? null);
+  const cleanHero = templateWithoutSpirit(hero);
+  const signature = JSON.stringify(cleanHero);
   const existing = templates.findIndex(template => template && JSON.stringify(template) === signature);
   if (existing >= 0) return { templates, index: existing };
 
   const vacant = useReservedSlot ? templates.findIndex(template => !template) : -1;
   const index = vacant >= 0 ? vacant : templates.length;
-  templates[index] = hero;
+  templates[index] = cleanHero;
   return { templates, index };
+}
+
+function templateWithoutSpirit(hero) {
+  if (!hero || !Object.values(hero.spiritUpgrades ?? {}).some(Boolean)) return hero;
+  const { spiritUpgrades: ranks, ...base } = hero;
+  const stats = { ...hero.attributes };
+  let extra = spiritRank("attributes", ranks);
+  while (extra > 0) {
+    const [key] = [...attributes].sort((a, b) => stats[b[0]] - stats[a[0]])[0];
+    if (!(stats[key] > 0)) break;
+    stats[key]--;
+    extra--;
+  }
+  const growth = key => hero.attributes[key] - stats[key];
+  const skillBonus = spiritRank("skills", ranks) + growth("intelligence");
+  const pending = hero.pendingBonusSkills ?? 0;
+  let learnedBonus = Math.max(0, skillBonus - pending);
+  const skills = [...(hero.skills ?? [])].reverse().filter(skill => {
+    if (!learnedBonus || skill.id === "energyWeapons") return true;
+    learnedBonus--;
+    return false;
+  }).reverse();
+  return {
+    ...base, attributes: stats, skills,
+    health: (hero.health ?? 120) - 20 * spiritRank("health", ranks) - 30 * growth("strength"),
+    pendingBonusSkills: Math.max(0, pending - skillBonus),
+    resources: { ...hero.resources,
+      money: (hero.resources?.money ?? 0) - 200 * (spiritRank("money", ranks) + growth("perception")),
+      treats: (hero.resources?.treats ?? 0) - spiritRank("treats", ranks) - growth("perception") }
+  };
 }
 
 function applySpiritToTemplate(hero) {
@@ -5557,13 +6459,22 @@ function applySpiritToTemplate(hero) {
   };
 }
 
-function startCampaign(hero, templates) {
+function startCampaign(hero, templates, fromCreator = false) {
   if (!rpgNationalityChoices.some(option => option.id === hero.nationality)) return;
   if (profile.campaign) {
     get("restart-campaign").click();
     return;
   }
-  hero = syncPerkHealth(applySpiritToTemplate(hero));
+  const { legend: oldLegend, ...character } = fromCreator ? hero : templateWithoutSpirit(hero);
+  const pool = heroLegends.map(entry => entry.id);
+  const legends = Array.from({ length: 4 }, () => pool.splice(rollBetween(0, pool.length - 1), 1)[0]);
+  if (save({ ...profile, templates, pendingCampaignStart: { hero: character, legends, fromCreator } })) openLegendSelection();
+}
+
+function createCampaign(hero, templates) {
+  if (profile.campaign || !profile.pendingCampaignStart?.legends.includes(hero.legend)) return;
+  const prepared = profile.pendingCampaignStart.fromCreator ? hero : templateWithoutSpirit(hero);
+  hero = syncPerkHealth(applySpiritToTemplate(prepared));
   const inventory = { ...hero.inventory };
   const gifts = {
     "missing-brother": { [stationItemId("qualityJacket", 1)]: 1 },
@@ -5579,10 +6490,11 @@ function startCampaign(hero, templates) {
     resources: { ...hero.resources,
       money: (hero.resources?.money ?? 0) + (hero.legend === "closed-station" ? 1000 : 0),
       filters: (hero.resources?.filters ?? 0) + (hero.legend === "wastelander" ? 4 : 0) } };
-  if (save({ ...profile, spirit: { ...profile.spirit, points: 0 }, templates,
-    campaign: { hero, chapter: 1, spiritEarned: 0, spiritStartLevel: hero.level ?? 1, stationLifeIntroPending: true,
+  if (save({ ...profile, spirit: { ...profile.spirit, points: 0 }, templates, pendingCampaignStart: null,
+    campaign: { hero, chapter: 1, spiritEarned: 0, spiritEvents: { levels: 0, recruits: 0, burials: 0 },
+    spiritStartLevel: hero.level ?? 1, openingStage: "legend",
     ...(hero.legend === "last-caravan" ? { caravanDebt: 10000 } : {}),
-    stationStatus: { population: 258, hope: 50, threat: 20, market: {} },
+    stationStatus: { population: 258, hope: 50, threat: 20, marketPercent: {} },
     calendar: { elapsedDays: 0, freeDays: 0 }, knownRecipes: startingRecipeIds(hero), recipeStock: { cycle: 0, approvedOnly: true, ids: [] } } })) {
     currentStationScene = "home";
     stationRecipeActors.clear();
@@ -5607,7 +6519,7 @@ get("save-preset").onclick = () => {
 
 get("start-campaign").onclick = () => {
   const hero = snapshotHero();
-  if (hero) startCampaign(hero, addTemplate(hero, false).templates);
+  if (hero) startCampaign(hero, addTemplate(hero, false).templates, true);
 };
 
 function renderShop() {
@@ -5698,7 +6610,8 @@ function tradeDealAvailable(direction) {
   return (campaignShop || newSlots === 0 || Object.keys(items).length + newSlots <= shopPageSize) &&
     [...tradeBuy].every(([id, quantity]) => {
       const item = tradePurchaseItem(id);
-      return item && (item.stack || (!items[id] && quantity === 1));
+      return item && (item.throwingPack ? quantity === shopPackQuantity(item) :
+        item.stack || (!items[id] && quantity === 1));
     });
 }
 
@@ -5742,6 +6655,7 @@ function resolveTrade(direction, haggle) {
     for (const [id, quantity] of tradeBuy) purchases.items[id] = (purchases.items[id] ?? 0) + quantity;
     purchases.money += total;
     tradeBuy.clear();
+    renderShopGoods();
     renderShop();
     return;
   }
@@ -5753,7 +6667,7 @@ function resolveTrade(direction, haggle) {
   const inventory = { ...items };
   let adjustment = 0;
   let outcome = "";
-  let xp = 0;
+  let award = stationSkillExperienceAward(campaign, "main", "trade", false);
   if (haggle) {
     const trade = hero.skills?.find(skill => skill.id === "trade");
     const bonus = trade ? campaignSkillValue(hero, "perception", trade) : (hero.attributes?.perception ?? 0);
@@ -5763,8 +6677,9 @@ function resolveTrade(direction, haggle) {
     const modifier = (sale ? 1 : -1) * adjustment;
     outcome = "Торговля: " + die + " + " + bonus + " = " + total +
       " · изменение цены " + (modifier > 0 ? "+" : "") + modifier + "%.";
-    if (adjustment > 0) xp = technoparkExperienceAmount(hero, 5);
+    award = stationSkillExperienceAward(campaign, "main", "trade", adjustment > 0);
   }
+  const xp = award.experience;
   const value = Math.round(tradeBase(direction) * (1 + (sale ? adjustment : -adjustment) / 100));
   const balance = money + (sale ? value : -value);
   const knownRecipes = new Set(campaign.knownRecipes ?? []);
@@ -5784,13 +6699,18 @@ function resolveTrade(direction, haggle) {
     if (!inventory[id]) delete inventory[id];
   }
   const nextHero = { ...hero, experience: (hero.experience ?? 0) + xp, resources: { ...hero.resources, money: balance, filters } };
-  if (!save({ ...profile, campaign: { ...campaign, hero: nextHero, inventory, knownRecipes: [...knownRecipes] } })) return;
+  const boughtPacks = sale ? [] : [...selection.keys()].filter(id =>
+    id !== regularThrowingKnifeId && tradePurchaseItem(id)?.throwingPack);
+  const goodsStock = boughtPacks.length ? { ...campaign.goodsStock,
+    ids: campaign.goodsStock.ids.filter(id => !boughtPacks.includes(id)) } : campaign.goodsStock;
+  if (!save({ ...profile, campaign: { ...campaign, hero: nextHero, inventory, goodsStock, knownRecipes: [...knownRecipes],
+    stationSkillExperience: award.earned } })) return;
   selection.clear();
   if (sale) selectedReturnItem = null;
   if (acquiredRecipes.length && selectedShopItem?.recipe) selectedShopItem = null;
-  if (acquiredRecipes.length) renderShopGoods();
+  renderShopGoods();
   get(sale ? "trade-sale-outcome" : "trade-outcome").textContent = [outcome, (sale ? "Выручка: " : "Покупка: ") + formatMoney(value) + ".",
-    xp ? "+" + xp + " опыта." : "", acquiredRecipes.length ? "Изучено: " + acquiredRecipes.join(", ") + "." : "", balance < 0 ? "Долг: " + formatMoney(-balance) + "." : ""].filter(Boolean).join(" ");
+    stationSkillExperienceText(award).trim(), acquiredRecipes.length ? "Изучено: " + acquiredRecipes.join(", ") + "." : "", balance < 0 ? "Долг: " + formatMoney(-balance) + "." : ""].filter(Boolean).join(" ");
   renderShop();
   refreshGameToolbar();
 }
@@ -5800,7 +6720,7 @@ function selectShopQuantity(quantity) {
   const { money, items } = shopWallet();
   if (!item || money < 0 || !Number.isSafeInteger(quantity) || quantity <= 0) return;
   if (!item.stack && (quantity !== 1 || items[item.id])) return;
-  tradeBuy.set(item.id, quantity);
+  tradeBuy.set(item.id, item.throwingPack ? shopPackQuantity(item) : quantity);
   renderShopSelection();
   renderTrade();
 }
@@ -5850,6 +6770,7 @@ get("return-shop-item").onclick = () => {
     delete purchases.items[item.id];
     selectedReturnItem = null;
   }
+  renderShopGoods();
   renderShop();
 };
 
@@ -5883,3 +6804,23 @@ for (const [id, key] of [["large-text", "largeText"], ["reduce-motion", "reduceM
 applySettings();
 const illustration = document.querySelector(".station");
 illustration.decode().catch(() => {}).then(() => requestAnimationFrame(() => show("menu")));
+
+// Shared map viewer: opening it never changes the current campaign or briefing slide.
+let metroMapScale = 1;
+function updateMetroMapScale(value) {
+  metroMapScale = Math.max(1, Math.min(5, value));
+  get("metro-map-image").style.width = (metroMapScale * 100) + "%";
+  get("metro-map-scale").textContent = Math.round(metroMapScale * 100) + "%";
+  get("metro-map-minus").disabled = metroMapScale <= 1;
+  get("metro-map-plus").disabled = metroMapScale >= 5;
+}
+function openMetroMap() {
+  updateMetroMapScale(1);
+  get("metro-map-dialog").showModal();
+  get("metro-map-viewport").scrollTo(0, 0);
+}
+get("open-metro-map").onclick = openMetroMap;
+get("station-intro-map-open").onclick = openMetroMap;
+get("metro-map-minus").onclick = () => updateMetroMapScale(metroMapScale - .5);
+get("metro-map-plus").onclick = () => updateMetroMapScale(metroMapScale + .5);
+get("metro-map-fit").onclick = () => { updateMetroMapScale(1); get("metro-map-viewport").scrollTo(0, 0); };

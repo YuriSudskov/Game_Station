@@ -98,7 +98,7 @@ function recruitStationAnya(state, hero, cost, companions = profile.campaign.com
     inventory: sharedCampaignInventory(),
     hero: { ...hero, resources: { ...hero.resources, money: money - cost } },
     ...formation,
-    spiritEarned: (campaign.spiritEarned ?? 0) + 1
+    ...recordSpiritEvent(campaign, "recruits")
   });
 }
 
@@ -290,6 +290,34 @@ const stationRecruits = {
   }
 };
 
+function repairStationRecruitReplacement(campaign) {
+  const active = campaign.companions ?? [];
+  const reserve = campaign.reserveCompanions ?? [];
+  const activeIds = new Set(active.map(member => member.id));
+  const duplicate = reserve.find(member => member.id && activeIds.has(member.id));
+  if (!duplicate) return campaign;
+
+  const knownIds = new Set([...active, ...reserve].map(member => member.id));
+  const records = campaign.stationDialogue?.recruits ?? {};
+  const missing = Object.entries(stationRecruits).filter(([key, { hero }]) =>
+    !knownIds.has(hero.id) && !campaign.buriedCompanionIds?.includes(hero.id) &&
+    (records[key]?.joined || (hero.id === "station-mikhail" && records["Михаил, помощник Серова"]?.joined)));
+  const cleanedReserve = reserve.filter(member => !member.id || !activeIds.has(member.id));
+  if (missing.length !== 1 || duplicate.dead) return { ...campaign, reserveCompanions: cleanedReserve };
+
+  // The old selector put the outgoing hero in reserve without changing the active slot.
+  const [, recruit] = missing[0];
+  const companion = { ...structuredClone(recruit.hero), experience: 0, resources: { treats: 0 } };
+  const formation = placeStationCompanion({ ...campaign, reserveCompanions: cleanedReserve },
+    companion, active.findIndex(member => member.id === duplicate.id));
+  return formation ? { ...campaign, ...formation } : { ...campaign, reserveCompanions: cleanedReserve };
+}
+
+if (profile.campaign) {
+  const repaired = repairStationRecruitReplacement(profile.campaign);
+  if (repaired !== profile.campaign) save({ ...profile, campaign: repaired });
+}
+
 function renderStationRecruitOffer(key, actions) {
   const recruit = stationRecruits[key];
   const { campaign } = profile;
@@ -344,7 +372,7 @@ function renderStationRecruitOffer(key, actions) {
       const formation = placeStationCompanion(campaign, companion, replacement?.value);
       if (!formation) return;
       Object.assign(changes, formation);
-      changes.spiritEarned = (campaign.spiritEarned ?? 0) + 1;
+      Object.assign(changes, recordSpiritEvent(campaign, "recruits"));
       message += " " + recruit.hero.name + " вступает в группу.";
     }
     saveStationDialogue({ ...state, recruits: { ...state.recruits, [key]: { ...updated, message } } }, changes);
@@ -445,7 +473,9 @@ function renderStationDialogue() {
   portrait.alt = name;
   portrait.classList.add("station-dialogue-portrait");
   get("station-scene-title").textContent = name;
-  get("station-npc-text").textContent = introduction;
+  get("station-npc-text").textContent = stationNpc === "keeper" && resourceQuestUnlocked(campaign)
+    ? "«Молодец, теперь я могу доверить тебе задание. Нам нужны материалы. Если готов — отправляйся на поверхность и принеси то, что нужно цеху». Задание «Ресурсы для цеха» доступно в разделе заданий."
+    : introduction;
   get("station-npc-result").textContent = state[stationNpc + "Result"] ?? "";
   const actions = get("station-npc-actions");
   actions.replaceChildren();
@@ -570,11 +600,3 @@ for (const button of get("station-walk-npcs").querySelectorAll("button")) {
     get("station-scene-title").focus({ preventScroll: true });
   };
 }
-
-
-
-
-
-
-
-

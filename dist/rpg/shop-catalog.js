@@ -7,28 +7,6 @@ const craftingSupplies = {
 
 const throwingWeaponDrafts = [
   {
-    "id": "tabletopThrow34",
-    "title": "Камень",
-    "damage": "д2",
-    "piercing": "0",
-    "weight": "1",
-    "range": "3",
-    "tabletopPrice": "0",
-    "notes": "Есть время собирать камни, а есть время - носить их с собой \"на всякий\"",
-    "sourceRow": 34
-  },
-  {
-    "id": "tabletopThrow35",
-    "title": "Сюрикен / самодельный нож",
-    "damage": "д4",
-    "piercing": "0",
-    "weight": "0,2",
-    "range": "2",
-    "tabletopPrice": "$10",
-    "notes": "можно не доставать, можно метать за мув (сила не прибавляется)",
-    "sourceRow": 35
-  },
-  {
     "id": "tabletopThrow38",
     "title": "Метательный нож",
     "damage": "д6",
@@ -38,17 +16,6 @@ const throwingWeaponDrafts = [
     "tabletopPrice": "$100",
     "notes": "метательное / можно использовать в ближнем бою - как нож (урон: д6)",
     "sourceRow": 38
-  },
-  {
-    "id": "tabletopThrow44",
-    "title": "Дротик",
-    "damage": "3д6",
-    "piercing": "4",
-    "weight": "0,5",
-    "range": "3",
-    "tabletopPrice": "300",
-    "notes": "Ближний (Ат-1) и на каждый удар 50% - сломается",
-    "sourceRow": 44
   },
   {
     "id": "tabletopThrow46",
@@ -883,7 +850,7 @@ const shopCatalog = {
       }
     }
   ],
-  "heavy": [
+  "throwing": [
     {
       "id": "handCrossbow",
       "title": "Ручной арбалет",
@@ -891,12 +858,12 @@ const shopCatalog = {
       "stack": false,
       "icon": "M2 16l5-4h10l5-3M8 4l5 3 4 5-1 7m-8-15 8 15M7 12l-3 7H1v-3",
       "ammo": "Арбалетные болты",
-      "description": "Только в дополнительный слот. Физический урон 20–120 + Сила × 20, на дистанциях 0–2. После выстрела пропускает ход на перезарядку.",
+      "description": "Метательное. Физический урон 20–120 + Сила × 5. Магазин на 3 болта. Зарядить болты — действие перемещения.",
       "hex": {
         "min": 20,
         "max": 120,
         "reach": 4,
-        "strengthMultiplier": 20,
+        "strengthMultiplier": 5,
         "range": 3,
         "shots": 1,
         "fullBurst": false,
@@ -909,13 +876,16 @@ const shopCatalog = {
         "capacity": 3,
         "types": [
           "crossbowBolts"
-        ]
+        ],
+        "usesMovement": true
       },
       "combatStats": {
         "weaponClass": "crossbow",
         "combat": "ranged"
       }
-    },
+    }
+  ],
+  "heavy": [
     {
       "id": "rpk",
       "title": "РПК",
@@ -1577,3 +1547,57 @@ const shopCatalog = {
     }
   ]
 };
+
+const buckshotIcon = "M3 11h18v6H3zM6 11V8h12v3";
+shopCatalog.ammo.push({ id: "buckshotCharges", title: "Картечь", price: 60, stack: true, bodyOnly: true,
+  icon: buckshotIcon, description: "Заряд для мушкетона и аркебуза." });
+for (const spec of [
+  { id: "musketoon", title: "Тяжёлый мушкетон", price: 3000, min: 30, max: 250, range: 3, charges: 1, accuracy: 15, weaponClass: "shotgun", description: "+15 п.п. точности. Стреляет только в корпус." },
+  { id: "arquebus", title: "Аркебуз", price: 2000, min: 60, max: 360, range: 5, charges: 3, accuracy: 0, weaponClass: "arquebus", cone: true, description: "Конус 1+2+3 гекса. Расходует 3 единицы картечи." }
+]) {
+  const { id, title, price, min, max, range, accuracy, charges, weaponClass, cone, description } = spec;
+  shopCatalog.heavy.push({ id, title, price, shopChance: .25, icon: buckshotIcon, ammo: "Картечь",
+    description: description + " Урон " + min + "–" + max + ". Перезарядка за полный ход.",
+    hex: { min, max, range, accuracy, strengthMultiplier: 0, shots: 1, cone },
+    combatStats: { combat: "ranged", weaponClass, accuracyBonus: accuracy },
+    loading: { capacity: charges, types: ["buckshotCharges"], fullTurn: true } });
+}
+
+const throwingBowIcon = "M6 3q17 9 0 18M6 3v18m0-9h15m-4-3 4 3-4 3";
+const throwingRangedModels = [
+  { id: "sportBow", title: "Спортивный лук", price: 600, min: 20, max: 60, range: 3, accuracy: 5, usesMovement: true },
+  { id: "compoundBow", title: "Составной лук", price: 950, min: 30, max: 90, range: 3, accuracy: 5 },
+  { id: "professionalBow", title: "Лук-профессионал", price: 1400, min: 40, max: 110, range: 4, accuracy: 10 },
+  { id: "engineeringCrossbow", title: "Инженерный арбалет", price: 1500, min: 40, max: 140, range: 4, accuracy: 5, crossbow: true, usesMovement: true }
+];
+
+for (const { id, title, price, min, max, range, accuracy, crossbow, usesMovement } of throwingRangedModels) {
+  shopCatalog.throwing.push({
+    id, title, price, ammo: crossbow ? "Арбалетные болты" : "Стрелы", stack: false, icon: throwingBowIcon,
+    description: "Метательное. Физический урон " + min + "–" + max + " + Сила × 5. Размер зоны дальности: " + range +
+      " кл. " + (usesMovement ? (crossbow ? "Зарядить болт" : "Зарядить стрелу") + " — действие перемещения." : "После выстрела нужна перезарядка."),
+    hex: { min, max, range, reach: range, strengthMultiplier: 5, accuracy, shots: 1,
+      fullBurst: false, shotPenalty: 0, flame: false, piercing: false },
+    loading: { capacity: 1, types: [crossbow ? "crossbowBolts" : "bowArrows"], usesMovement },
+    combatStats: { combat: "ranged", weaponClass: crossbow ? "crossbow" : "bow", accuracyBonus: accuracy }
+  });
+}
+
+shopCatalog.ammo.push({
+  id: "bowArrows", title: "Стрелы", price: 10, stack: true, icon: throwingBowIcon,
+  description: "Одна стрела для спортивного, составного или профессионального лука."
+});
+
+const throwingPackStats = [
+  [40, 10, 60], [80, 50, 190], [100, 20, 240], [90, 20, 200], [120, 40, 260]
+];
+shopCatalog.throwing.push(...throwingWeaponDrafts.map((item, index) => {
+  const [price, min, max] = throwingPackStats[index];
+  return {
+    id: item.id, title: item.title, price, stack: true, throwingPack: true,
+    throwingAttack: { min, max, range: Number(item.range), usesMovement: item.id === "tabletopThrow51",
+      closeAttack: item.id !== "tabletopThrow46" },
+    weight: Number(item.weight.replace(",", ".")), icon: "M4 20L19 5l1 1-3 6-5 3-6 7z",
+    description: "Метательное. Физический урон " + min + "–" + max + " + Сила × 5. Дистанция " + item.range + " кл."
+  };
+}));

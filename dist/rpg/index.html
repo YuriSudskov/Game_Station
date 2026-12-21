@@ -13,6 +13,10 @@
 <script src="station-icons.js" defer></script>
 <script src="hex-battle-rules.js" defer></script>
 <script src="hex-turns.js" defer></script>
+<script src="hex-grenade-scatter.js" defer></script>
+<script src="hex-fire-zones.js" defer></script>
+<script src="hex-fire-runtime.js" defer></script>
+<script src="hex-death-animation.js" defer></script>
 <script src="hex-runtime.js" defer></script>
 <script src="technopark-hex.js" defer></script>
 <script src="technopark-rewards.js" defer></script>
@@ -20,6 +24,7 @@
 <script src="recipe-catalog.js" defer></script>
 <script src="game.js" defer></script>
 <script src="station-dialogues.js" defer></script>
+<script src="resource-quest.js" defer></script>
 </head>
 <body>
 <img class="station" src="station.png" alt="">
@@ -37,6 +42,15 @@
 <button id="game-menu" type="button" aria-label="Главное меню" title="Главное меню">☰</button>
 </div>
 </div>
+<section id="resource-quest" class="creation" hidden>
+<h2 id="resource-title" tabindex="-1"></h2>
+<img id="resource-art" class="stage-art" alt="">
+<small id="resource-art-note"></small>
+<p id="resource-text" style="white-space:pre-line"></p>
+<div id="resource-actions"></div>
+<img id="resource-encounter-art" class="stage-art" alt="" hidden loading="lazy">
+<small id="resource-encounter-art-note" hidden></small>
+</section>
 <section id="loading" role="status">Загрузка…</section>
 <nav id="menu" aria-label="Главное меню" hidden>
 <button id="new-game" class="primary">Новая игра</button>
@@ -114,10 +128,10 @@
 <button id="back-to-origin">Назад</button>
 </section>
 <section id="legend" class="creation" hidden>
-<h2 id="legend-title" tabindex="-1">Шаг 3. Легенда героя</h2>
+<h2 id="legend-title" tabindex="-1">Легенда героя</h2>
 <img class="stage-art" src="legend-tunnel.webp" alt="Путь по тоннелю к ЗИЛу">
 <p>Выбери своё прошлое. Оно влияет на игру, открывает дополнительные задания и может дать новые способы выиграть или проиграть.</p>
-<p>На выбор даются четыре легенды. Набор остаётся тем же до конца создания героя.</p>
+<p>Выбери одну из четырёх легенд для этой игры.</p>
 <form id="legend-form" class="identity-form">
 <fieldset>
 <legend>Предыстория</legend>
@@ -125,10 +139,10 @@
 </fieldset>
 <button id="confirm-legend" class="primary" type="submit" disabled>Далее</button>
 </form>
-<button id="back-to-identity">Назад</button>
+<button id="back-from-legend" type="button">В главное меню</button>
 </section>
 <section id="profession" class="creation" hidden>
-<h2 id="profession-title" tabindex="-1">Шаг 4. Профессия и параметры</h2>
+<h2 id="profession-title" tabindex="-1">Шаг 3. Профессия и параметры</h2>
 <img class="stage-art profession-art" src="expedition-prep.jpg" alt="Участники вылазки проверяют снаряжение перед выходом">
 <p>Выбери профессию и распредели все <span id="attribute-budget">8</span> очков. В один параметр можно вложить до 6.</p>
 <fieldset id="profession-options">
@@ -138,6 +152,7 @@
 <label class="choice"><input type="radio" name="profession" value="engineer"><span><strong>Инженер</strong><span class="choice-detail">Разрабатывает снаряжение и улучшает оружие и технику.</span></span></label>
 <label class="choice"><input type="radio" name="profession" value="assault"><span><strong>Штурмовик</strong><span class="choice-detail">Быстро атакует очередями и ведёт бой в наступлении.</span></span></label>
 <label class="choice"><input type="radio" name="profession" value="heavy-tank"><span><strong>Тяж. Танк</strong><span class="choice-detail">Специализируется на защите и выносливости в затяжных боях.</span></span></label>
+<label class="choice"><input type="radio" name="profession" value="bandit"><span><strong>Бандит</strong><span class="choice-detail">Подвижный боец, который полагается на манёвры и уклонение.</span></span></label>
 </fieldset>
 <fieldset>
 <legend>Параметры</legend>
@@ -145,10 +160,10 @@
 <p role="status">Осталось очков: <output id="points-left">8</output><br>Базовое стартовое здоровье: <output id="starting-hp">120</output></p>
 </fieldset>
 <button id="confirm-profession" class="primary" disabled>Далее</button>
-<button id="back-to-legend">Назад</button>
+<button id="profession-back-to-identity">Назад</button>
 </section>
 <section id="skills" class="creation" hidden>
-<h2 id="skills-title" tabindex="-1">Шаг 5. Навыки</h2>
+<h2 id="skills-title" tabindex="-1">Шаг 4. Навыки</h2>
 <img class="stage-art" src="origin.webp" alt="Заснеженный город после войны">
 <p>На первом уровне база каждого изученного навыка — 1. К мирным навыкам добавляется связанный параметр.</p>
 <p id="skill-progress" role="status"></p>
@@ -158,7 +173,7 @@
 <button id="back-to-profession">Назад</button>
 </section>
 <section id="perks" class="creation" hidden>
-<h2 id="perks-title" tabindex="-1">Шаг 6. Стартовый перк</h2>
+<h2 id="perks-title" tabindex="-1">Шаг 5. Стартовый перк</h2>
 <img class="stage-art" src="identity.webp" alt="Тоннель метро">
 <p>Выбери один перк первого уровня. Описания взяты из настольных правил. Бонусный навык инженера доступен в сводке героя. Остальные эффекты перков пока не применяются.</p>
 <fieldset>
@@ -169,7 +184,7 @@
 <button id="back-to-skills">Назад</button>
 </section>
 <section id="review" class="creation" hidden>
-<h2 id="review-title" tabindex="-1">Шаг 7. Сводка героя</h2>
+<h2 id="review-title" tabindex="-1">Шаг 6. Сводка героя</h2>
 <div class="review-heading">
 <div class="review-fields">
 <div class="review-field">
@@ -250,10 +265,6 @@
 <div id="shop-categories" aria-label="Разделы магазина"></div>
 <div id="shop-goods" class="shop-goods" aria-label="Предметы выбранного раздела"></div>
 <p id="shop-empty" hidden>Шлемы — скоро.</p>
-<details id="shop-throwing-drafts" hidden>
-  <summary>Метательное оружие · черновики</summary>
-  <ul id="shop-throwing-draft-list"></ul>
-</details>
 <div id="shop-detail" hidden>
 <h3 id="shop-item-title"></h3>
 <p id="shop-item-details"></p>
@@ -309,6 +320,7 @@
 </section>
 <section id="campaign-defeat" class="creation" hidden>
 <h2 id="campaign-defeat-title" tabindex="-1">Поражение</h2>
+<img id="campaign-defeat-art" class="stage-art" alt="" hidden>
 <p id="campaign-defeat-reason"></p>
 <button id="collect-spirit" class="primary">Собрать очки Духа и начать сначала</button>
 </section>
@@ -318,7 +330,8 @@
 <p id="spirit-progress"></p>
 <img class="spirit-art" src="spirit-tunnel.webp" alt="Над погибшим сталкером в тёмном тоннеле парит его дух">
 <p id="spirit-last-earned"></p>
-<p>Купленные бонусы действуют во всех новых кампаниях. Неиспользованные очки сгорают при запуске новой кампании.</p>
+<ul id="spirit-breakdown"></ul>
+<p>Купленные бонусы действуют одну кампанию. После её завершения они сбрасываются. Неиспользованные очки сгорают при запуске новой кампании.</p>
 <div id="spirit-upgrades" class="spirit-upgrades"></div>
 <button id="spirit-new-game" class="primary">Начать новую кампанию</button>
 <button data-back>Назад</button>
@@ -327,6 +340,7 @@
 <h2>Настройки</h2>
 <label><input id="large-text" type="checkbox"> Крупный текст</label>
 <label><input id="reduce-motion" type="checkbox"> Отключить анимацию меню</label>
+<button id="open-metro-map" type="button">Открыть карту метро</button>
 <button data-back>Назад</button>
 </section>
 <section id="campaign" class="creation" hidden>
@@ -355,7 +369,8 @@
 <p id="station-life-hours"></p>
 <p id="station-recovery-status"></p>
 <div id="station-treatment-options" class="purchase-list"></div>
-<button id="spend-station-free-day" type="button" hidden>Провести свободный день на станции</button>
+<button id="spend-station-free-day" type="button" hidden>Провести день, отдыхая на станции</button>
+<button id="work-station-free-day" type="button" hidden>Провести день работая</button>
 </div>
 <div id="station-market-panel" hidden></div>
 <div id="station-upgrades-panel" hidden>
@@ -416,6 +431,11 @@
 <div id="station-inventory-filters" role="group" aria-label="Фильтры инвентаря"></div>
 <ul id="station-hero-inventory" aria-label="Общий инвентарь команды"></ul>
 <button id="station-open-mercenaries" type="button" aria-expanded="false">Посмотреть всех доступных наёмников</button>
+<details id="station-formation" class="mission-entry">
+<summary>Расстановка группы</summary>
+<div id="station-formation-options" class="mission-entry-content hero-development-options"></div>
+<p id="station-formation-status" class="mission-entry-content" role="status"></p>
+</details>
 <div id="station-mercenaries" class="purchase-list" hidden></div>
 </section>
 </div>
@@ -438,6 +458,15 @@
 </div>
 </div>
 <div id="station-missions-panel" hidden>
+<details id="resource-card" class="mission-entry" hidden>
+<summary>SSM · Ресурсы для цеха</summary>
+<div class="mission-entry-content">
+<p>Поиск аккумуляторов, металлов и запчастей на поверхности. Разведка промзоны, опасные переходы и встречи. Рекомендуется 2+ героя.</p>
+<p>Награда: 450 базового опыта, 300 А. Открывает помощь с постройками.</p>
+<button id="resource-select" type="button">Выбрать задание</button>
+<p id="resource-status" role="status"></p>
+</div>
+</details>
 <button id="inspect-technopark" type="button" aria-expanded="false" aria-controls="technopark-mission">Осмотреть тоннель до Технопарка</button>
 <div id="technopark-mission" hidden>
 <p>Дима Лось: «Один из наших охранников пропал. Поищи его в тоннеле до Технопарка и приведи обратно, если он жив».</p>
@@ -487,6 +516,20 @@
 <p>Выбери рабочий график, в том числе дополнительные смены, а также питание, жильё и отдых для восстановления. Бонусы и штрафы от этого периода действуют только на следующее задание.</p>
 <button id="station-life-intro-next" class="primary" type="button">Далее</button>
 </section>
+<section id="legend-intro" class="creation" hidden>
+<h2 id="legend-intro-title" tabindex="-1"></h2>
+<img id="legend-intro-art" class="stage-art" alt="">
+<p id="legend-intro-story"></p>
+<p id="legend-intro-origin"></p>
+<button id="legend-intro-next" class="primary" type="button">Далее</button>
+</section>
+<section id="station-map-intro" class="creation" hidden>
+<h2 id="station-map-intro-title" tabindex="-1">Окрестности Автозаводской</h2>
+<img class="stage-art" src="metro-map-art/south-metro-factions-v3.png" alt="Карта южного сектора метро">
+<p>На карте отмечены Автозаводская, соседние станции и территории фракций. На юге лежит высокоактивная зона, а между Варшавской и Каширской есть пролом на поверхность.</p>
+<button id="station-intro-map-open" type="button">Открыть карту крупнее</button>
+<button id="station-map-intro-next" class="primary" type="button">К работе и отдыху</button>
+</section>
 <section id="station-life" class="creation" hidden>
 <h2 id="station-life-title" tabindex="-1">Жизнь и отдых</h2>
 <p>Распланируй две недели на Автозаводской перед следующей вылазкой.</p>
@@ -527,6 +570,12 @@
 </form>
 <button id="back-to-station" type="button">Назад</button>
 </section>
+<dialog id="metro-map-dialog" aria-labelledby="metro-map-title">
+<div class="metro-map-heading"><h2 id="metro-map-title">Карта подземного метро</h2><form method="dialog"><button type="submit" autofocus>Закрыть</button></form></div>
+<div class="metro-map-controls"><button id="metro-map-minus" type="button" aria-label="Уменьшить карту">−</button><output id="metro-map-scale" aria-live="polite">100%</output><button id="metro-map-plus" type="button" aria-label="Увеличить карту">+</button><button id="metro-map-fit" type="button">Целиком</button></div>
+<p class="metro-map-help">Увеличьте карту и прокручивайте её, чтобы рассмотреть станции.</p>
+<div id="metro-map-viewport" tabindex="0" aria-label="Карта метро с прокруткой"><img id="metro-map-image" src="metro-map-art/south-metro-factions-v3.png" alt="Подземные маршруты юга Москвы: Автозаводская и Технопарк — SSM; станции Ганзы, Червей, Пик, Треф и Бубен; высокоактивная зона и пролом между Варшавской и Каширской."></div>
+</dialog>
 <p id="notice" role="status" hidden></p>
 </main>
 </body>

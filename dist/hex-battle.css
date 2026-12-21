@@ -22,3 +22,9 @@ body{background:#101a15;color:#e3e7d4;font:16px system-ui;margin:0}main{max-widt
 #controls{display:flex;flex-direction:column;gap:8px}#controls .hex-control-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#controls button{margin:0;padding:10px 12px}#controls details{border:1px solid #43583d;border-radius:7px;padding:8px 10px}#controls summary{cursor:pointer;font-size:14px;color:#d9e7c7}#controls details[open] summary{margin-bottom:8px}#controls .hex-control-row:first-child label{flex:1;min-width:145px}#controls label select{min-width:0;max-width:100%;flex:1}#controls .hex-control-row:last-child>button[data-end]{width:100%}
 
 .combat-float.area-full{fill:#ffdc45;font-weight:900}
+
+.hex-burning-cell{stroke:#ff7454!important;animation:hex-fire-pulse 1.1s ease-in-out infinite alternate}@keyframes hex-fire-pulse{from{fill:#b82727b3}to{fill:#e43a25d9}}
+
+#arena polygon[fill="#ef704c99"]{animation:none;fill:#ef704c99}
+
+.action-lamp.movement.lit.partial{background:linear-gradient(to right,#f1cf58 0 50%,#29352b 50% 100%);box-shadow:none}
