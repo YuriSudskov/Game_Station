@@ -28,3 +28,5 @@ body{background:#101a15;color:#e3e7d4;font:16px system-ui;margin:0}main{max-widt
 #arena polygon[fill="#ef704c99"]{animation:none;fill:#ef704c99}
 
 .action-lamp.movement.lit.partial{background:linear-gradient(to right,#f1cf58 0 50%,#29352b 50% 100%);box-shadow:none}
+
+.test-result{padding:16px;border:1px solid #9ab86b;border-radius:10px;background:#203829}.test-result .test-return{background:#d59042;color:#172017;font-weight:700}

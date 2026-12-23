@@ -2,7 +2,13 @@
 (()=>{const arenas={tunnel:{name:'Тоннель · 12×5',width:12,height:5},wide:{name:'Помещение · 8×8',width:8,height:8},open:{name:'Станция / открытое поле · 15×8',width:15,height:8}};
 function arenaForEnvironment(environment){return ({tunnel:'tunnel',room:'wide',indoor:'wide',surface:'open',outdoor:'open',station:'open'})[environment]??'wide';}
 function areaDodge({agility=0,dc,damage,bigExplosion=false},random=Math.random){const roll=1+Math.floor(random()*20),dodged=roll+agility>dc;return {roll,dodged,damage:Math.round(damage*(bigExplosion?1.5:1)*(dodged?.5:1)),color:bigExplosion?'red':dodged?'white':'yellow'};}
-function blastCells(item,source,target){
+function blastCells(item,source,target,radius=1){
+ if(item!=='molotov'&&radius>1){
+  const cells=[];
+  for(let q=-radius;q<=radius;q++)for(let r=-radius;r<=radius;r++)
+   if(Math.abs(q+r)<=radius)cells.push({q:target.q+q,r:target.r+r});
+  return cells;
+ }
  const steps=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
  const adjacent=steps.map(([q,r])=>({q:target.q+q,r:target.r+r}));
  if(item!=='molotov')return [{...target},...adjacent];

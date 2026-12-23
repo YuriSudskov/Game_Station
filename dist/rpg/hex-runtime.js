@@ -18,6 +18,7 @@ function technoparkSyncTurn(mission,previous){
 let technoparkAutoEndTimer;
 function technoparkCanActivateExtra(mission){const actor=technoparkActor(mission);if(!actor.rpgOrigin||!['italy_quick','krasnodar_athlete'].includes(actor.nationality)||mission.originExtraUsed||!mission.acted||!treatmentStrength(actor))return false;return RpgHexTurns.grant(structuredClone(technoparkTurnState(mission)),actor.nationality==='italy_quick');}
 function hasAffordableMovementPerk(mission) {
+ if(mission.treatmentTurnSkipped)return false;
  const hero=technoparkActor(mission);
  return movementPerkOptions(mission,hero).some(([kind,,free]) =>
   (free||painAttributeAvailable(hero,"strength")||painAttributeAvailable(hero,"perception")) &&
@@ -27,10 +28,15 @@ function scheduleTechnoparkAutoEnd(mission){clearTimeout(technoparkAutoEndTimer)
 function beginTechnoparkPlayerTurn(mission,index){
  mission=technoparkFireOwnerTurn(mission,index);if(mission.stage!=='battle')return mission;
  const unit=mission.units[index];if(!unit)return mission;
- const member=index===0?profile.campaign.hero:(profile.campaign.companions??[]).find(hero=>hero.id===unit.memberId),moveBudget=heroHexMovement(member??profile.campaign.hero);
+ const member=index===0?profile.campaign.hero:(profile.campaign.companions??[]).find(hero=>hero.id===unit.memberId);
+ const hiddenMovement = unit.hiddenInBattle && hasAnyPerk(member, "hunter-19", "saboteur-13");
+ const moveBudget=heroHexMovement(member??profile.campaign.hero)+Number(hiddenMovement);
  const bonuses=member?.hexActionBonuses??{};if(unit.hp<=0)return {...mission,playerUnit:index,activeUnit:index,turnReset:true,resources:RpgHexTurns.create(moveBudget,0,0),steps:0,acted:true,painPending:false};
  const units=mission.units.map((entry,slot)=>slot===index?{...entry,defensiveStance:undefined,sniperAim:entry.sniperAim?{...entry.sniperAim,ready:true}:undefined,precisionBonus:undefined,assaultDashUsed:false,perkActions:{},painTolerated:false,firePain:undefined}:entry);
- return {...mission,units,weaponSlot:undefined,aimTarget:"body",fireMode:"single",...unit.hexSettings,playerUnit:index,activeUnit:index,moveBudget,resources:RpgHexTurns.create(moveBudget,1+(bonuses.main??0),1+(bonuses.movement??0)),turnReset:true,acted:false,steps:moveBudget,movementChoice:null,aimBonus:0,attack:null,grenadeTarget:null,flameTarget:null,painPending:Boolean(unit.firePain),painNote:unit.firePain,originExtraUsed:Boolean(unit.originExtraUsed),intoxication:unit.intoxication??0,feintTarget:null};
+ const skipTreatment=Boolean(unit.skipTreatmentTurn);
+ delete units[index].skipTreatmentTurn;
+ units[index].hiddenMovementAdded = Boolean(hiddenMovement);
+ return {...mission,units,weaponSlot:undefined,aimTarget:"body",fireMode:"single",...unit.hexSettings,playerUnit:index,activeUnit:index,moveBudget,resources:skipTreatment?RpgHexTurns.create(moveBudget,0,0):RpgHexTurns.create(moveBudget,1+(bonuses.main??0),1+(bonuses.movement??0)),turnReset:true,acted:skipTreatment,steps:skipTreatment?0:moveBudget,movementChoice:null,aimBonus:0,attack:null,grenadeTarget:null,flameTarget:null,painPending:!skipTreatment&&Boolean(unit.firePain),painNote:unit.firePain,originExtraUsed:skipTreatment||Boolean(unit.originExtraUsed),intoxication:unit.intoxication??0,feintTarget:null,treatmentTurnSkipped:skipTreatment,combatNote:skipTreatment?unit.name+" · пропускает ход после лечения.":mission.combatNote};
 }
 function technoparkBlocked(mission){return new Set((mission?.obstacles??[]).map(cell=>key(cell.q,cell.r)));}
 function technoparkFeedback(arena,unit,index,{damage=0,hit=true,kind='',critical=false,piercing=false,aimPart='',dodged=false,bigExplosion=false}={}){

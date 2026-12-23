@@ -4,11 +4,11 @@ function technoparkFireHit(mission,fire,targetIndex){
  const member=unit.controlled?(unit.hero?profile.campaign.hero:(profile.campaign.companions??[]).find(member=>member.id===unit.memberId)):null;
  const agility=member?Math.max(0,(member.attributes?.agility??0)-(member.spentAttributes?.agility??0)):unit.attributes?.agility??unit.agility??0;
  const spec=fire.spec,raw=rollBetween(spec.min,spec.max),dc=spec.dc+(spec.closeDcBonus&&spec.source&&distance(spec.source,unit)<=1?spec.closeDcBonus:0);
- const result=technoparkAreaDodge(member,{agility,dc,damage:raw,bigExplosion:Boolean(spec.bigExplosion)},fire.kind==='molotov');
+ const result=technoparkAreaDodge(member,{agility,dc,damage:raw,bigExplosion:Boolean(spec.bigExplosion)},fire.kind==='molotov',unit);
  const armor=member?heroSheetCombatStats(member).thermal:unit.thermalArmor??0;
  const {damage,protectedHit}=banditGuardDamage(unit,result.damage>armor?result.damage-armor:rollBetween(1,9),true);
  unit.hp=Math.max(0,unit.hp-damage);
- if(member&&!protectedHit){const pain=technoparkPainCheck(damage,unit.hp,member.health??120,member);if(pain&&!pain.passed){unit.firePain=pain.note;if(targetIndex===technoparkPlayerIndex(mission)){mission.painPending=true;mission.painNote=pain.note;}}}
+ if(member&&!protectedHit){const pain=technoparkPainCheck(damage,unit.hp,unit.maxBattleHealth??expeditionHealthLimit(member),member);if(pain&&!pain.passed){unit.firePain=pain.note;if(targetIndex===technoparkPlayerIndex(mission)){mission.painPending=true;mission.painNote=pain.note;}}}
  return {...result,damage,target:targetIndex,kind:fire.kind};
 }
 function technoparkFireTerminal(mission){

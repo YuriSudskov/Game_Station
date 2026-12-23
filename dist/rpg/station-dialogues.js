@@ -48,7 +48,7 @@ function stationDialogueCheck(key, id, dc, flag, passed, failed, index, replacem
   const actor = roster[index];
   if (!actor || actor.dead) return;
   const [, title] = skillGroups["civil-skills"].find(([skillId]) => skillId === id);
-  const check = technoparkCheckResult(actor.name + " · " + title, skillCheckValue(actor, id), dc);
+  const check = technoparkCheckResult(actor.name + " · " + title, skillCheckValue(actor, id) - expeditionWoundPenalty(actor), dc);
   const xp = check.success ? technoparkExperienceAmount(actor, 5) : 0;
   let next = { ...state, [key]: check.success,
     [stationNpc + "Result"]: check.text + (xp ? " +" + xp + " опыта." : "") +
@@ -125,7 +125,7 @@ function helpStationKeeper() {
   let money = 0;
   const inventory = { ...sharedCampaignInventory() };
   const checks = attributes.map(([key, title]) => {
-    const check = technoparkCheckResult(title, effectiveHeroAttribute(hero, key), 12);
+    const check = technoparkCheckResult(title, effectiveHeroAttribute(hero, key) - expeditionWoundPenalty(hero), 12);
     if (!check.success) return check.text;
     const gain = technoparkExperienceAmount(hero, 5);
     xp += gain;
@@ -167,7 +167,8 @@ function settleWorkshopArmor(mode) {
   let checkText = "";
   if (mode === "haggle") {
     const skill = hero.skills?.find(item => item.id === "trade");
-    const bonus = skill ? campaignSkillValue(hero, "perception", skill) : (hero.attributes?.perception ?? 0);
+    const bonus = (skill ? campaignSkillValue(hero, "perception", skill) : (hero.attributes?.perception ?? 0)) -
+      expeditionWoundPenalty(hero);
     const die = rollBetween(1, 20);
     const total = die + bonus;
     const percent = tradePercent(total);
@@ -347,13 +348,13 @@ function renderStationRecruitOffer(key, actions) {
     } else if (method === "talk") {
       if (!speaker || record.talkPeriod === period) return;
       updated.talkPeriod = period;
-      const check = technoparkCheckResult(speaker.hero.name + " · Разговор", speaker.skill, 21);
+      const check = technoparkCheckResult(speaker.hero.name + " · Разговор", speaker.skill - expeditionWoundPenalty(speaker.hero), 21);
       won = check.success;
       message = check.text;
     } else {
       if (!contender || record.contestPeriod === period || money < recruit.lossCost) return;
       updated.contestPeriod = period;
-      const own = rollBetween(1, 20) + effectiveHeroAttribute(contender, recruit.attribute);
+      const own = rollBetween(1, 20) + effectiveHeroAttribute(contender, recruit.attribute) - expeditionWoundPenalty(contender);
       const other = rollBetween(1, 20) + recruit.bonus;
       won = own > other;
       const draw = own === other;
@@ -579,7 +580,7 @@ function renderStationDialogue() {
         const period = campaign.goodsStock?.period ?? Math.floor(campaignCalendar(campaign).elapsedDays / 14);
         add(state.medicJob ? "Работа в медпункте доступна" : "Спросить о работе в медпункте · Медицина 16", () => {
           if (dialogueState().medicJob || dialogueState().medicJobAttemptPeriod === period) return;
-          const result = technoparkCheckResult(hero.name + " · Медицина", skillCheckValue(hero, "medicine"), 16);
+          const result = technoparkCheckResult(hero.name + " · Медицина", skillCheckValue(hero, "medicine") - expeditionWoundPenalty(hero), 16);
           const xp = result.success ? technoparkSkillExperience : 0;
           saveStationDialogue({ ...dialogueState(), medicJob: result.success, medicJobAttemptPeriod: period,
             anyaResult: result.text + (result.success ? " Аня: «Договорились, тебя ждут в медпункте». +5 опыта." :

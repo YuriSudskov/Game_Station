@@ -149,8 +149,10 @@ function departForWorkshopResources() {
       (campaign.technopark && campaign.technopark.stage !== "complete")) return;
   const participants = workshopParticipants();
   const filters = 3 * workshopFilterCost(participants);
-  if (saveResourceQuest({ ...campaign.resourceQuest, stage: "route", participants, filtersIssued: true },
-    { hero: workshopFilterHero(campaign.hero, filters) })) openResourceQuest();
+  const aidHealth = expeditionAidHealth(stationRoster());
+  if (saveResourceQuest({ ...campaign.resourceQuest, stage: "route", participants, filtersIssued: true, aidHealth },
+    { hero: workshopFilterHero(addExpeditionHealth(campaign.hero, aidHealth), filters),
+      companions: campaign.companions?.map(hero => addExpeditionHealth(hero, aidHealth)) })) openResourceQuest();
 }
 get("resource-select").onclick = () => {
   if (!resourceQuestUnlocked() || get("resource-select").disabled) return;
@@ -243,7 +245,8 @@ function collectResourceReward() {
   const money = rewarded ? (quest.hired ? 2000 : 3000) : 0;
   const hero = { ...credited.hero,
     resources: { ...campaign.hero.resources, money: (campaign.hero.resources?.money ?? 0) + money } };
-  const changes = { ...credited, hero, stationLife: null,
+  const changes = { ...credited, hero: removeExpeditionHealth(hero), stationLife: null,
+    companions: credited.companions.map(removeExpeditionHealth),
     stationLifePreferences: campaign.stationLifePreferences ?? stationLifePreferences(campaign.stationLife),
     constructionHelpUnlocked: campaign.constructionHelpUnlocked || rewarded,
     ...(rewarded ? recordMissionCompletion(campaign, "ssm-resources") : {}) };
