@@ -24,12 +24,18 @@ function hasAffordableMovementPerk(mission) {
   (free||painAttributeAvailable(hero,"strength")||painAttributeAvailable(hero,"perception")) &&
   RpgHexTurns.grantAction(structuredClone(technoparkTurnState(mission)),kind));
 }
-function scheduleTechnoparkAutoEnd(mission){clearTimeout(technoparkAutoEndTimer);if(mission.stage!=='battle'||technoparkAnimating||mission.painPending||!mission.acted||mission.steps>0||(mission.units?.[technoparkPlayerIndex(mission)]?.hp>0&&(technoparkCanActivateExtra(mission)||hasAffordableMovementPerk(mission))))return;technoparkAutoEndTimer=setTimeout(()=>{if(profile.campaign.technopark===mission&&!technoparkAnimating)endTechnoparkTurn();},180);}
+function scheduleTechnoparkAutoEnd(mission){
+ clearTimeout(technoparkAutoEndTimer);
+ if(mission.stage!=='battle'||technoparkAnimating||mission.painPending)return;
+ const actor=mission.units?.[technoparkPlayerIndex(mission)];
+ if(isLivingAlliedCombatant(actor)&&(!mission.acted||mission.steps>0||technoparkCanActivateExtra(mission)||hasAffordableMovementPerk(mission)))return;
+ technoparkAutoEndTimer=setTimeout(()=>{if(profile.campaign.technopark===mission&&!technoparkAnimating)endTechnoparkTurn();},180);
+}
 function beginTechnoparkPlayerTurn(mission,index){
  mission=technoparkFireOwnerTurn(mission,index);if(mission.stage!=='battle')return mission;
  const unit=mission.units[index];if(!unit)return mission;
  const member=index===0?profile.campaign.hero:(profile.campaign.companions??[]).find(hero=>hero.id===unit.memberId);
- const hiddenMovement = unit.hiddenInBattle && hasAnyPerk(member, "hunter-19", "saboteur-13");
+ const hiddenMovement = Boolean(unit.hiddenInBattle && hasAnyPerk(member, "hunter-19", "saboteur-13"));
  const moveBudget=heroHexMovement(member??profile.campaign.hero)+Number(hiddenMovement);
  const bonuses=member?.hexActionBonuses??{};if(unit.hp<=0)return {...mission,playerUnit:index,activeUnit:index,turnReset:true,resources:RpgHexTurns.create(moveBudget,0,0),steps:0,acted:true,painPending:false};
  const units=mission.units.map((entry,slot)=>slot===index?{...entry,defensiveStance:undefined,sniperAim:entry.sniperAim?{...entry.sniperAim,ready:true}:undefined,precisionBonus:undefined,assaultDashUsed:false,perkActions:{},painTolerated:false,firePain:undefined}:entry);

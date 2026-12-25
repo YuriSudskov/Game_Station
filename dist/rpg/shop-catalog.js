@@ -1448,7 +1448,7 @@ const shopCatalog = {
       "id": "combatStimulator",
       "title": "Боевой стимулятор",
       "price": 500,
-      "stack": false,
+      "stack": true,
       "icon": "M7 3h10v4l-2 3v10H9V10L7 7V3ZM9 14h6M12 11v6",
       "description": "10 применений, по одному за прохождение локации. На время прохождения +40 максимального и текущего HP, +5 п.п. точности."
     },
@@ -1456,7 +1456,7 @@ const shopCatalog = {
       "id": "cardioStimulator",
       "title": "Кардио-стимулятор",
       "price": 850,
-      "stack": false,
+      "stack": true,
       "icon": "M7 3h10v4l-2 3v10H9V10L7 7V3ZM9 14h6M12 11v6",
       "description": "10 применений. На время прохождения локации увеличивает максимальное и текущее HP на 15%."
     }
@@ -1842,3 +1842,13 @@ const rpgItemIconPaths = {
 for (const item of Object.values(shopCatalog).flat()) {
   item.icon = rpgItemIconPaths[item.id] ?? item.icon;
 }
+
+shopCatalog.medicine.push({
+  id: "mushroomTea",
+  title: "Чай из грибов",
+  price: 500,
+  stack: true,
+  stationUseOnly: true,
+  icon: "M4 10h13v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Zm13 1h2a2 2 0 0 1 0 4h-2M2 22h19M8 7c-2-2 2-3 0-5m5 5c-2-2 2-3 0-5",
+  description: "На станции снимает 1–4 + Сила РАД, даёт 50 опыта и навсегда снижает максимум НР на 3."
+});

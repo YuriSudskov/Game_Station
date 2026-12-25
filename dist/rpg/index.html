@@ -24,7 +24,11 @@
 <script src="recipe-catalog.js" defer></script>
 <script src="game.js" defer></script>
 <script src="station-dialogues.js" defer></script>
+<script src="resource-loot.js" defer></script>
 <script src="resource-quest.js" defer></script>
+<script src="resource-scenes.js" defer></script>
+<script src="resource-combat.js" defer></script>
+<script src="scene-composition.js" defer></script>
 </head>
 <body>
 <img class="station" src="station.png" alt="">
@@ -48,13 +52,11 @@
 <small id="resource-art-note"></small>
 <p id="resource-text" style="white-space:pre-line"></p>
 <div id="resource-actions"></div>
-<img id="resource-encounter-art" class="stage-art" alt="" hidden loading="lazy">
-<small id="resource-encounter-art-note" hidden></small>
 </section>
 <section id="loading" role="status">Загрузка…</section>
 <nav id="menu" aria-label="Главное меню" hidden>
 <button id="new-game" class="primary">Новая игра</button>
-<button onclick="location.href='test-battle.html'">Тестовый бой</button>
+<button onclick="location.href=JSON.parse(localStorage.getItem('rpg.hex-test.session')||'null')?.campaign?.technopark?.stage==='battle'?'./?hexTest=1':'test-battle.html'">Тестовый бой</button>
 <button id="continue" disabled>Продолжить игру</button>
 <a id="open-old-station" class="menu-link" href="../station.html">Старая игра — Станция</a>
 <button id="options">Настройки</button>
@@ -277,6 +279,8 @@
 </div>
 <div class="trade-quick-quantities">
 <button type="button" data-buy-quantity="1">Выбрать 1</button>
+<button type="button" data-buy-quantity="3">Выбрать 3</button>
+<button type="button" data-buy-quantity="5">Выбрать 5</button>
 <button type="button" data-buy-quantity="10">Выбрать 10</button>
 <button type="button" data-buy-quantity="30">Выбрать 30</button>
 <button id="unmark-shop-buy" type="button" hidden>Снять выбор</button>
@@ -291,6 +295,7 @@
 <p id="trade-outcome" role="status"></p>
 </div>
 <h3 id="shop-purchases-title">Покупки</h3>
+<div id="shop-inventory-filters" aria-label="Фильтры общего инвентаря" hidden></div>
 <ul id="shop-bag" aria-label="Ячейки покупок"></ul>
 <div id="shop-return-detail" hidden>
 <p id="shop-return-item"></p>
@@ -579,5 +584,5 @@
 </dialog>
 <p id="notice" role="status" hidden></p>
 </main>
-</body>
+<script src="test-battle-runtime.js" defer></script></body>
 </html>

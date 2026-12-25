@@ -12,7 +12,7 @@ function technoparkFireHit(mission,fire,targetIndex){
  return {...result,damage,target:targetIndex,kind:fire.kind};
 }
 function technoparkFireTerminal(mission){
- if(!mission.units.some(unit=>(unit.hero||unit.ally||unit.controlled)&&unit.hp>0)){mission.stage='defeat';mission.fireZones=[];}
+ if(!mission.units.some(isLivingAlliedCombatant)){mission.stage='defeat';mission.fireZones=[];}
  else if(!mission.units.some(unit=>!unit.hero&&!unit.ally&&!unit.controlled&&unit.hp>0)){Object.assign(mission,finishTechnoparkFight(mission),{fireZones:[]});}
 }
 function technoparkFireMovement(mission,unit,from){

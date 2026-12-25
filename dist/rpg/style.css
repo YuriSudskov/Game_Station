@@ -53,6 +53,8 @@ main:has(.creation:not([hidden])) h1 { font-size: clamp(1.7rem, 5vw, 3rem); }
 .choice { display: flex; align-items: flex-start; gap: .55rem; padding: .6rem; cursor: pointer; }
 .choice:has(input:checked) { background: #b7c88a25; outline: 1px solid #c1d299; }
 .choice input { margin-top: .2em; accent-color: #c1d299; }
+.preset-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.3rem}
+.preset-row .preset-remove{min-width:2rem;padding:.25rem .4rem}
 .stage-art { width: 100%; max-height: 28svh; object-fit: cover; border: 1px solid #6c7666; }
 
 .identity-form { width: 100%; }
@@ -337,6 +339,16 @@ body.game-mode {
 #hero-equipped-slots select { min-width: 0; padding: .35rem; border-radius: .4rem; }
 
 #station-inventory-filters button { min-height: 1.65rem; padding: .15rem .4rem; font-size: .73rem; }
+#shop-inventory-filters:not([hidden]) { display:flex; flex-wrap:wrap; gap:.3rem; margin-block:.4rem; }
+#shop-inventory-filters button { min-height:1.65rem; padding:.15rem .4rem; font-size:.73rem; }
+#shop-inventory-filters [aria-pressed="true"] { border-color:var(--station-gold); color:var(--station-gold); }
+#shop-bag li.inventory-habar, #station-hero-inventory li.inventory-habar, .expedition-inventory-cells li.inventory-habar {
+  border-color:#c49c47; background:#32291a; color:#f1ce75;
+}
+#shop-bag li.inventory-habar button { color:#f1ce75; }
+#shop-bag li.inventory-habar svg, #station-hero-inventory li.inventory-habar svg, .expedition-inventory-cells li.inventory-habar svg {
+  stroke:#f1ce75;
+}
 #station-inventory-summary.overweight { color: #ed8b72; }
 #station-hero-panel #station-hero-inventory { display: grid; width: 100%; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
 #station-hero-panel #station-hero-inventory li { display: grid; place-items: center; align-content: center; min-height: 96px; padding: 7px 4px; border: 1px solid #4b533d; border-radius: 8px; background: #232c20; text-align: center; }
@@ -401,6 +413,10 @@ body.game-mode {
 .roster-meter progress { width: 100%; height: .55rem; accent-color: #83b9e2; }
 .roster-meter.health progress { accent-color: #80cf69; }
 .roster-meter.radiation progress { accent-color: #d3b45e; }
+.radiation-health::-webkit-progress-bar {
+  background: linear-gradient(to right,#263424 0 var(--usable-health),#d3b45e var(--usable-health) 100%);
+}
+.radiation-status { color: #e2bc60; }
 .game-mode button.level-ready { color: #122011; background: #a7ef70; border-color: #d5fda7; font-weight: 700; }
 #station-level-up { display: grid; gap: .4rem; margin-top: .5rem; }
 #station-level-result { color: #a7ef70; }
@@ -551,3 +567,24 @@ body.intro-mode header { display: none; }
 #open-metro-map { display: block; margin-top: 1rem; }
 
 .rpg-lamp.move.lit.partial{background:linear-gradient(to right,#f1cf58 0 50%,#29392b 50% 100%);box-shadow:none}
+.resource-log{max-height:180px;overflow-y:auto;white-space:pre-line;font-size:.85rem}
+.resource-log p{margin:.25rem 0}
+#resource-actions{display:grid;gap:.45rem}
+.scene-composition{position:relative;width:100%;aspect-ratio:16/9;background-size:cover;background-position:center;overflow:hidden;border-radius:6px}
+.scene-composition:has(>img[hidden]){display:none}
+.scene-composition>img.scene-portrait{position:absolute!important;right:2%;bottom:3%;width:32%!important;height:auto!important;max-height:90%;object-fit:contain;aspect-ratio:1;box-shadow:0 2px 12px #0009;margin:0!important}
+.scene-composition[data-side=left]>img.scene-portrait{right:auto;left:2%}
+.scene-composition>img:not(.scene-portrait){width:100%;height:100%;object-fit:cover;margin:0}
+.enemy-cards{position:absolute;inset:3% 2% auto;display:flex;justify-content:center;gap:1%;align-items:start}
+.enemy-cards figure{background:white;color:#111;flex:0 1 26%;margin:0;padding:5px;text-align:center;border:1px solid #444}
+.enemy-cards.many figure{flex-basis:15%;padding:2px;font-size:.7rem}
+.enemy-cards figure img{height:clamp(35px,10vw,120px);width:100%;object-fit:contain}
+#resource-actions button.resource-submit-ready{background:#e8bd59;border-color:#e8bd59;color:#191609;font-weight:700}
+#resource-actions button.resource-submit-bonus{background:#9cd675;border-color:#9cd675;color:#13200c;font-weight:700}
+.expedition-treatment{display:grid;gap:.45rem}
+.expedition-treatment p{margin:0}
+.expedition-treatment-roster{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.35rem}
+.expedition-treatment-roster small{display:block;line-height:1.2}
+@media(max-width:600px){.resource-log{max-height:min(110px,16dvh)}}
+
+#technopark-actions button[aria-pressed="true"], #technopark-actions button.active, #technopark-actions button.selected {box-shadow:0 0 0 1px #bddc82,0 0 9px #bddc8238;filter:brightness(1.12);}
